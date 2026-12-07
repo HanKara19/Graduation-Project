@@ -1,0 +1,8 @@
+FormCheck 1.1 validation in the available Linux/Python environment
+
+Full pytest run: 136 passed, 1 skipped, 4 errors in 109.57s.
+All four errors were due to missing Flask: test_v09_lab.py and test_webapp.py collection, and two UI API tests. These are not successful tests. MediaPipe and physical webcam/Windows validation were also unavailable. The full suite was run before the final cosmetic achievement/voice-toggle UI refinements.
+Targeted pytest (new regressions + UI asset checks, excluding Flask fixtures): 16 passed, 2 deselected.
+Python compileall and Node.js syntax checks: passed.
+Chromium DOM checks with local fixture responses (not real Flask E2E): 12 themes and 48 language/viewport/screen combinations passed, no JS errors. Existing history data used to verify translated bead labels and available CSV links. Additional tests checked onboarding, fullscreen, simulated 55-rep counter, polling failure/recovery and profile/date/exercise filtering.
+Real Windows camera, speech output, end-to-end Flask endpoints and actual human pose estimation have NOT been validated for this release. Prior benchmark reports are historical, not rerun as part of this update.

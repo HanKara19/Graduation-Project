@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="light" data-accent="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FormCheck · Research</title>
+<script>(function(){var d=document.documentElement,g=function(k){try{return localStorage.getItem(k)}catch(e){return null}};var m=g('fc_mode')||'light';if(m==='system')m=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';d.dataset.mode=m==='dark'?'dark':'light';var a=g('fc_accent');d.dataset.accent=['blue','orange','purple','red','teal','gold'].indexOf(a)>=0?a:'blue';if(g('fc_motion')==='reduce')d.dataset.motion='reduce';var l=g('fc_lang');if(['en','tr','de','es','fr','it','pt','pl'].indexOf(l)>=0)d.lang=l})()</script>
+<link rel="stylesheet" href="/static/fc-theme.css">
+<link rel="stylesheet" href="/static/fc.css">
+</head>
+<body>
+<header id="fcHeader"></header>
+<main id="main" class="page stack" tabindex="-1">
+  <div><p class="eyebrow" data-i18n="rs.eyebrow"></p><h1 style="font-size:36px;letter-spacing:-.02em" data-i18n="rs.title"></h1><p class="muted" data-i18n="rs.lead"></p></div>
+
+  <section class="card row" style="justify-content:space-between" aria-labelledby="pickLbl">
+    <div class="field" style="flex:1;min-width:260px"><label id="pickLbl" for="sessionPick" data-i18n="rs.session"></label><select id="sessionPick"></select></div>
+    <div class="row" id="exports"></div>
+  </section>
+  <p class="note" id="rsState" role="status" hidden></p>
+
+  <div id="rsBody" class="stack" hidden>
+    <p class="note warn" id="rsInterrupted" data-i18n="new.partialSaved" hidden></p>
+    <div class="split">
+      <div class="main stack">
+        <div class="grid g4" id="rsTiles"></div>
+        <section class="card stack tight" id="rsReplay" hidden><h2 data-i18n="replay.title"></h2><p class="help" data-i18n="replay.savedNote"></p><video id="rsVideo" controls playsinline preload="metadata" style="width:100%;max-height:340px;background:#000;border-radius:14px"></video><div class="row"><button type="button" class="btn secondary" id="rsPlay"></button><span class="help" id="rsMsg" role="status"></span></div></section>
+      </div>
+      <aside class="side stack"><div id="rsVerdict"></div><section class="card stack tight"><h3 data-i18n="rules.title"></h3><div id="rsRules"></div></section></aside>
+    </div>
+    <section aria-labelledby="explHead" class="stack"><h2 id="explHead" data-i18n="res.detailed"></h2><div id="explorer" class="stack"></div></section>
+  </div>
+
+  <section class="card stack" aria-labelledby="setHead">
+    <h2 id="setHead" data-i18n="rs.settings"></h2>
+    <div class="grid g2">
+      <div class="stack tight"><h3 data-i18n="adv.camera"></h3><p class="muted" data-i18n="rs.set.camera"></p></div>
+      <div class="stack tight"><h3 data-i18n="adv.analysis"></h3><p class="muted" id="rsDefaults"></p></div>
+      <div class="stack tight"><h3 data-i18n="rs.access"></h3><p class="muted" data-i18n="rs.set.access"></p></div>
+      <div class="stack tight"><h3 data-i18n="rs.exports"></h3><p class="muted" data-i18n="rs.set.exports"></p></div>
+    </div>
+    <div class="row"><a class="btn secondary" href="/#settings" data-i18n="adv.title"></a><button type="button" class="btn secondary" id="rsAppearance" data-i18n="appearance.title"></button><a class="btn ghost" href="/progress" data-i18n="rs.compareLink"></a></div>
+  </section>
+  <p class="note" data-i18n="rs.labNote"></p>
+</main>
+<footer class="fc-foot"><span data-i18n="foot.disclaimer"></span><span>Personalized Exercise Technique Consistency Analysis · ESOF433 · Group 10</span></footer>
+
+<script src="/static/fc-core.js"></script>
+<script src="/static/fc-analysis.js"></script>
+<script src="/static/fc-progress.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), t = (k, v) => FC.t(k, v), esc = FC.esc;
+let sessions = [], current = null, explorer = null, defaults = null;
+const params = new URLSearchParams(location.search);
+
+function dateText(iso) { const d = new Date(iso); return isNaN(d) ? String(iso || "—").replace("T", " ") : d.toLocaleString(FC.lang().locale, { dateStyle: "medium", timeStyle: "short" }); }
+function state(msgKey) { $("rsState").hidden = !msgKey; if (msgKey) $("rsState").textContent = t(msgKey); }
+function renderPicker() {
+  const sel = $("sessionPick"), v = sel.value;
+  sel.replaceChildren(...sessions.map(r => new Option(FA.exName(r.exercise) + " · " + t("src." + r.mode) + " · " + dateText(r.created) + (r.counted != null ? " · " + t("rs.reps", { n: r.counted }) : ""), r.id)));
+  if (v && sessions.some(r => r.id === v)) sel.value = v;
+}
+function renderExports(row) {
+  if (!row) { $("exports").innerHTML = ""; return; }
+  const base = "/archive/" + encodeURIComponent(row.id) + "/", rl = FC.reportLang();
+  const links = [[base + (rl === "tr" && row.has_tr ? "report_tr.html" : "report.html"), t("res.report"), false], row.has_pdf ? [base + (rl === "tr" && row.has_pdf_tr ? "report_tr.pdf" : "report.pdf"), "PDF", true] : null,
+    row.available_files?.includes("reps.csv") ? [base + "reps.csv", "reps.csv", true] : null, row.available_files?.includes("frames.csv") ? [base + "frames.csv", "frames.csv", true] : null, [base + "summary.json", "summary.json", false], row.has_details ? [base + "details.json", "details.json", false] : null].filter(Boolean);
+  $("exports").innerHTML = links.map(([href, label, dl]) => '<a class="btn secondary" href="' + href + '"' + (dl ? " download" : ' target="_blank" rel="noopener"') + ">" + esc(label) + "</a>").join("") +
+    (FC.REPORT_LANGS.includes(FC.prefs.lang) ? "" : '<span class="help">' + esc(t("res.reportEnglish")) + "</span>");
+}
+function renderSession() {
+  const s = current; if (!s) return;
+  $("rsInterrupted").hidden = !sessions.find(r=>r.id===s.id)?.interrupted;
+  const R = s.result, D = R.details, C = D && D.insights && D.insights.consistency;
+  const tile = (v, k) => '<div class="tile"><b>' + esc(v) + "</b><span>" + esc(k) + "</span></div>";
+  $("rsTiles").innerHTML = tile(R.counted ?? "—", t("prog.f.reps")) + tile(FA.verdict(s).baseline, t("res.tileBaseline")) + tile(C && C.assessed ? C.consistent + "/" + C.assessed : "—", t("res.tileConsistent")) + tile(C && C.assessed ? C.deviating + "/" + C.assessed : "—", t("res.tileDeviating"));
+  $("rsVerdict").innerHTML = FA.verdictHtml(s);
+  $("rsRules").innerHTML = FA.rulesHtml(s) || '<p class="help">' + esc(t("rules.none")) + "</p>";
+  if (D && D.attempts && D.attempts.length) {
+    if (!explorer || explorer.s !== s) explorer = new FA.Explorer($("explorer"), s, { onSelect: renderReplay }); else explorer.render();
+  } else { explorer = null; $("explorer").innerHTML = '<p class="note">' + esc(t(D ? "res.noAttempts" : "rs.noDetails")) + "</p>"; }
+  renderReplay();
+}
+function renderReplay() {
+  const s = current, D = s && s.result.details;
+  const row = explorer && D ? D.attempts.find(a => a.attempt_id === explorer.attempt) : null;
+  const info = row ? FA.replayInfo(s, row, null) : { ok: false };
+  $("rsReplay").hidden = !info.ok;
+  if (info.ok) { $("rsPlay").textContent = t("replay.play", { ref: FA.repLabel(row.number, row.attempt_id) }); FA.bindReplay($("rsVideo"), $("rsPlay"), $("rsMsg"), info); }
+}
+async function open(id) {
+  const row = sessions.find(r => r.id === id); if (!row) return;
+  $("sessionPick").value = id; renderExports(row); state("common.loading"); $("rsBody").hidden = true;
+  try {
+    const base = "/archive/" + encodeURIComponent(id) + "/";
+    const sr = await fetch(base + "summary.json"); if (!sr.ok) throw new Error();
+    const summary = await sr.json();
+    let details = null;
+    if (row.has_details) { const dr = await fetch(base + "details.json"); if (dr.ok) details = await dr.json(); }
+    current = FA.fromArchive(row, summary, details); explorer = null;
+    history.replaceState(null, "", "/research?session=" + encodeURIComponent(id));
+    state(null); $("rsBody").hidden = false; renderSession();
+  } catch (e) { state("rs.loadError"); }
+}
+$("sessionPick").onchange = e => open(e.target.value);
+$("rsAppearance").onclick = () => document.getElementById("fcAppBtn").click();
+function renderDefaults() {
+  const d = defaults || {};
+  $("rsDefaults").textContent = t("rs.set.analysis", { model: d.model ? t("model." + d.model) : "—", camera: d.camera ?? "—" });
+}
+async function boot() {
+  await FC.init("research");
+  try { const p = await fetch("/api/profiles"); if (p.ok) defaults = (await p.json()).defaults || null; } catch (e) {}
+  renderDefaults();
+  try { const r = await fetch("/api/history", { cache: "no-store" }); if (!r.ok) throw new Error(); sessions = (await r.json()).sessions || []; }
+  catch (e) { state("rs.loadError"); return; }
+  renderPicker();
+  if (!sessions.length) { state("rs.empty"); return; }
+  const want = params.get("session"), jobId = params.get("job");
+  const hit = sessions.find(r => r.id === want) || (jobId && sessions.find(r => r.id.endsWith("_" + jobId))) || sessions[0];
+  open(hit.id);
+}
+FC.onChange(() => { renderPicker(); renderDefaults(); if (current) { renderExports(sessions.find(r => r.id === current.id)); renderSession(); } });
+boot();
+</script>
+</body>
+</html>

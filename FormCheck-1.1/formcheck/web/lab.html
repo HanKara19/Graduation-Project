@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Annotation tool · Technique Consistency</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2315283B'/%3E%3Cpath d='M6 17l4-4 3 3 5-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{--navy:#0E1B29;--navy2:#15283B;--paper:#F4F7F7;--card:#FCFDFD;--line:#DCE4E6;--line2:#EAF0F1;--ink:#0E1B29;--ink2:#45525F;--ink3:#6B7884;
+--teal:#0E7C72;--tint:#E3F4F1;--bad:#C62F30;--badbg:#FCE9E9;--warn:#B85A14;--warnbg:#FDF1E6;--ok:#0A8F1F}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,"Segoe UI",system-ui,Helvetica,Arial,sans-serif;background:var(--paper);color:var(--ink);font-size:14.5px}
+button,input,select,textarea{font:inherit}
+header{background:var(--navy);color:#F2F6F7;padding:12px 24px;display:flex;align-items:center;gap:14px}
+header b{font-size:16px}header span{color:#A9BDC7;font-size:13px}.sp{flex:1}
+.blind{background:#24405A;color:#DCE7EC;border-radius:99px;padding:5px 11px;font-size:12.5px;font-weight:600}
+.lang button{background:transparent;border:1px solid #24405A;color:#A9BDC7;padding:6px 10px;cursor:pointer;font-weight:700}
+.lang button.on{background:#3DD6C6;color:var(--navy)}
+main{display:grid;grid-template-columns:270px 1fr 400px;gap:16px;padding:16px 24px;max-width:1700px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.7px;color:var(--ink2);margin:0 0 10px}
+.vid{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 10px;margin-bottom:6px;cursor:pointer}
+.vid.on{border-color:var(--teal);background:#F3FAF9}.vid small{display:block;color:var(--ink3)}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;border-radius:5px;padding:1px 6px;margin-left:4px}
+.tag.done{background:var(--tint);color:var(--teal)}.tag.todo{background:var(--line2);color:var(--ink3)}
+video{width:100%;max-height:52vh;background:#000;border-radius:10px}
+.ctrl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
+.btn{border:1.5px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;font-weight:600}
+.btn.p{background:var(--teal);border-color:var(--teal);color:#fff}.btn.w{border-color:var(--warn);color:var(--warn)}
+.btn.d{border-color:var(--bad);color:var(--bad)}.btn:disabled{opacity:.5;cursor:default}
+.time{font-variant-numeric:tabular-nums;font-weight:700;min-width:90px}
+.pending{background:var(--warnbg);color:#6A3B12;border-radius:8px;padding:6px 10px;font-size:13px}
+.keys{color:var(--ink3);font-size:12.5px;line-height:1.6}kbd{background:#fff;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{padding:5px 6px;border-bottom:1px solid var(--line2);text-align:left}
+td input{width:78px;padding:3px 5px;border:1px solid var(--line);border-radius:6px}td select{padding:3px;border:1px solid var(--line);border-radius:6px}
+tr.partial td{color:var(--warn)}
+label{display:block;font-weight:600;font-size:12.5px;color:var(--ink2);margin:10px 0 4px}
+.f input[type=text],.f select,.f textarea{width:100%;padding:7px 9px;border:1.5px solid var(--line);border-radius:8px;background:#fff}
+.f textarea{min-height:64px}
+.checks{display:flex;flex-wrap:wrap;gap:6px 12px}.checks label{display:flex;gap:5px;align-items:center;margin:0;font-weight:500}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.sum div{background:#fff;border:1px solid var(--line2);border-radius:9px;padding:8px}
+.sum b{display:block;font-size:20px}.sum small{color:var(--ink3)}
+.msg{margin-top:10px;border-radius:8px;padding:8px 10px;display:none}.msg.ok{display:block;background:var(--tint);color:var(--teal)}.msg.err{display:block;background:var(--badbg);color:var(--bad)}
+.help{color:var(--ink3);font-size:12.5px;margin:4px 0 0}
+.empty{color:var(--ink3);padding:30px;text-align:center}
+@media(max-width:1200px){main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div><b data-i="title">Annotation tool</b><br><span data-i="sub">Manual ground-truth labels for the experiment</span></div>
+  <div class="sp"></div>
+  <span class="blind" data-i="blind">Blind: system results are not shown here</span>
+  <div class="lang"><button data-lang="en">EN</button><button data-lang="tr">TR</button></div>
+</header>
+<main>
+  <section class="card">
+    <h2 data-i="videos">Recordings</h2>
+    <div id="videos"><p class="empty">…</p></div>
+    <p class="help" id="folder"></p>
+    <hr style="border:0;border-top:1px solid var(--line2);margin:14px 0">
+    <h2 data-i="csv">CSV</h2>
+    <button class="btn" id="export" data-i="export">Export all labels to CSV</button>
+    <div id="exportLinks" class="help"></div>
+    <label data-i="importL">Import labels from CSV</label>
+    <input type="file" id="impSets" accept=".csv"> <small>sets.csv</small><br>
+    <input type="file" id="impMov" accept=".csv"> <small>movements.csv</small><br>
+    <button class="btn" id="import" style="margin-top:6px" data-i="import">Import</button>
+    <div class="msg" id="impMsg"></div>
+  </section>
+
+  <section class="card">
+    <div id="noVideo" class="empty" data-i="pick">Choose a recording on the left.</div>
+    <div id="player" style="display:none">
+      <video id="v" controls preload="metadata"></video>
+      <div class="ctrl">
+        <span class="time" id="now">0.00 s</span>
+        <button class="btn" data-step="-1">−1 s</button><button class="btn" data-step="-0.0333">−1 f</button>
+        <button class="btn" data-step="0.0333">+1 f</button><button class="btn" data-step="1">+1 s</button>
+        <select id="rate" class="btn"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option></select>
+        <span class="sp"></span>
+        <button class="btn" id="mStart" data-i="mStart">Start [S]</button>
+        <button class="btn p" id="mEnd" data-i="mEnd">End: complete [E]</button>
+        <button class="btn w" id="mPartial" data-i="mPartial">End: partial [P]</button>
+        <button class="btn" id="mGap" data-i="mGap">Tracking gap [G]</button>
+      </div>
+      <div class="pending" id="pending" style="display:none"></div>
+      <p class="keys" data-i="keys">Keys: <kbd>Space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> one frame · <kbd>Shift</kbd>+arrows 1 s · <kbd>S</kbd> movement start · <kbd>E</kbd> end (complete) · <kbd>P</kbd> end (partial) · <kbd>G</kbd> start/end of a tracking gap (body hidden)</p>
+      <h2 style="margin-top:12px" data-i="movements">Movements (in time order)</h2>
+      <table><thead><tr><th>#</th><th data-i="rep">Rep</th><th data-i="kind">Kind</th><th data-i="start">Start (s)</th><th data-i="end">End (s)</th><th></th></tr></thead><tbody id="mv"></tbody></table>
+      <h2 style="margin-top:14px" data-i="gaps">Tracking interruptions</h2>
+      <table><tbody id="gp"></tbody></table>
+    </div>
+  </section>
+
+  <section class="card f" id="form" style="display:none">
+    <h2 data-i="setInfo">Set information</h2>
+    <label data-i="labelId">Label ID</label><input type="text" id="label_id">
+    <label data-i="pid">Participant ID (anonymous, e.g. P01)</label><input type="text" id="participant_id" placeholder="P01">
+    <label data-i="exercise">Exercise</label><select id="exercise"></select>
+    <label data-i="scenario">Scenario</label><select id="scenario"></select>
+    <div class="sum"><div><b id="sReps">0</b><small data-i="sReps">complete reps</small></div><div><b id="sAtt">0</b><small data-i="sAtt">movements</small></div><div><b id="sPart">0</b><small data-i="sPart">partial</small></div></div>
+    <label data-i="planned">Planned change onset (from the protocol)</label><select id="planned"></select>
+    <label data-i="observed">Observed change onset (what you saw)</label><select id="observed"></select>
+    <p class="help" data-i="observedHelp">First movement where the technique clearly and lastingly changed. Choose “no change” if it stayed the same.</p>
+    <label data-i="metrics">Changed movement metric(s)</label><div class="checks" id="metrics"></div>
+    <label data-i="isolated">Isolated deviations (one-off, then back to normal)</label><div class="checks" id="isolated"></div>
+    <label><input type="checkbox" id="uncertain"> <span data-i="uncertain">Uncertain recording (cannot be labelled reliably)</span></label>
+    <input type="text" id="uncertain_reason" data-ph="uncReason" placeholder="Reason">
+    <label data-i="annotator">Annotator ID</label><input type="text" id="annotator_id" placeholder="A1">
+    <label data-i="notes">Notes</label><textarea id="notes"></textarea>
+    <div class="ctrl"><button class="btn p" id="save" data-i="save">Save label</button><span class="help" id="saved"></span></div>
+    <div class="msg" id="msg"></div>
+  </section>
+</main>
+<script>
+"use strict";
+const I18N={
+en:{title:"Annotation tool",sub:"Manual ground-truth labels for the experiment",blind:"Blind: system results are not shown here",videos:"Recordings",csv:"CSV",export:"Export all labels to CSV",importL:"Import labels from CSV",import:"Import",pick:"Choose a recording on the left.",
+mStart:"Start [S]",mEnd:"End: complete [E]",mPartial:"End: partial [P]",mGap:"Tracking gap [G]",movements:"Movements (in time order)",rep:"Rep",kind:"Kind",start:"Start (s)",end:"End (s)",gaps:"Tracking interruptions",
+setInfo:"Set information",labelId:"Label ID",pid:"Participant ID (anonymous, e.g. P01)",exercise:"Exercise",scenario:"Scenario",sReps:"complete reps",sAtt:"movements",sPart:"partial",
+planned:"Planned change onset (from the protocol)",observed:"Observed change onset (what you saw)",observedHelp:"First movement where the technique clearly and lastingly changed. Choose “no change” if it stayed the same.",
+metrics:"Changed movement metric(s)",isolated:"Isolated deviations (one-off, then back to normal)",uncertain:"Uncertain recording (cannot be labelled reliably)",uncReason:"Reason",annotator:"Annotator ID",notes:"Notes",save:"Save label",
+keys:"Keys: Space play/pause · ←/→ one frame · Shift+arrows 1 s · S movement start · E end (complete) · P end (partial) · G start/end of a tracking gap (body hidden)",
+complete:"complete",partial:"partial",none:"— none —",noChange:"No change",labeled:"labelled",todo:"not labelled",pendingStart:s=>`Movement started at ${s} s — mark its end with E (complete) or P (partial).`,pendingGap:s=>`Tracking gap started at ${s} s — press G again at its end.`,
+saved:"Saved",needStart:"Mark the start first (S).",endBefore:"The end must be after the start.",exported:"Exported:",imported:n=>`Imported ${n} label(s).`,overwrite:"Some labels already exist. Overwrite them?",seek:"go",del:"delete",
+metric:{depth:"depth",range_of_motion:"range of motion",trunk_lean:"trunk lean",tempo:"tempo",other:"other",peak_flexion:"peak flexion",extension:"extension",elbow_drift:"elbow drift",body_swing:"body swing"}},
+tr:{title:"Etiketleme aracı",sub:"Deney için elle referans etiketleri",blind:"Kör etiketleme: sistem sonuçları burada gösterilmez",videos:"Kayıtlar",csv:"CSV",export:"Tüm etiketleri CSV'ye aktar",importL:"CSV'den etiket içe aktar",import:"İçe aktar",pick:"Soldan bir kayıt seç.",
+mStart:"Başlangıç [S]",mEnd:"Bitiş: tam [E]",mPartial:"Bitiş: yarım [P]",mGap:"Takip kesintisi [G]",movements:"Hareketler (zaman sırasıyla)",rep:"Tekrar",kind:"Tür",start:"Başlangıç (sn)",end:"Bitiş (sn)",gaps:"Takip kesintileri",
+setInfo:"Set bilgileri",labelId:"Etiket ID",pid:"Katılımcı ID (anonim, ör. P01)",exercise:"Egzersiz",scenario:"Senaryo",sReps:"tam tekrar",sAtt:"hareket",sPart:"yarım",
+planned:"Planlanan değişim başlangıcı (protokolden)",observed:"Gözlenen değişim başlangıcı (gördüğün)",observedHelp:"Tekniğin belirgin ve kalıcı biçimde değiştiği ilk hareket. Aynı kaldıysa “değişim yok” seç.",
+metrics:"Değişen hareket ölçüm(ler)i",isolated:"Tekil sapmalar (bir kez, sonra normale dönen)",uncertain:"Belirsiz kayıt (güvenilir etiketlenemiyor)",uncReason:"Neden",annotator:"Değerlendirici ID",notes:"Notlar",save:"Etiketi kaydet",
+keys:"Tuşlar: Boşluk oynat/durdur · ←/→ bir kare · Shift+ok 1 sn · S hareket başlangıcı · E bitiş (tam) · P bitiş (yarım) · G takip kesintisi başı/sonu (vücut görünmüyor)",
+complete:"tam",partial:"yarım",none:"— yok —",noChange:"Değişim yok",labeled:"etiketli",todo:"etiketsiz",pendingStart:s=>`Hareket ${s} sn'de başladı — bitişini E (tam) veya P (yarım) ile işaretle.`,pendingGap:s=>`Takip kesintisi ${s} sn'de başladı — sonunda tekrar G'ye bas.`,
+saved:"Kaydedildi",needStart:"Önce başlangıcı işaretle (S).",endBefore:"Bitiş başlangıçtan sonra olmalı.",exported:"Aktarıldı:",imported:n=>`${n} etiket içe aktarıldı.`,overwrite:"Bazı etiketler zaten var. Üzerine yazılsın mı?",seek:"git",del:"sil",
+metric:{depth:"derinlik",range_of_motion:"hareket aralığı",trunk_lean:"gövde eğimi",tempo:"tempo",other:"diğer",peak_flexion:"tepe bükülme",extension:"açılma",elbow_drift:"dirsek kayması",body_swing:"gövde sallanması"}}};
+let lang="en";try{lang=localStorage.getItem("fc_lang")||"en"}catch(e){}
+const t=k=>I18N[lang][k];const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let META=null,cur=null,label=null,pendingStart=null,pendingGap=null,dirty=false;
+
+function applyLang(){document.documentElement.lang=lang;document.querySelectorAll("[data-i]").forEach(e=>{const v=t(e.dataset.i);if(typeof v==="string")e.textContent=v});
+ document.querySelectorAll("[data-ph]").forEach(e=>e.placeholder=t(e.dataset.ph));document.querySelectorAll(".lang button").forEach(b=>b.classList.toggle("on",b.dataset.lang===lang));if(META){fillMeta();if(label)render()}loadVideos();}
+document.querySelectorAll(".lang button").forEach(b=>b.onclick=()=>{lang=b.dataset.lang;try{localStorage.setItem("fc_lang",lang)}catch(e){}applyLang()});
+
+async function loadMeta(){META=await (await fetch("/api/meta")).json();$("folder").textContent=META.folder;fillMeta()}
+function fillMeta(){$("exercise").innerHTML=META.exercises.map(e=>`<option value="${e}">${e==="curl"?"Biceps curl":"Squat"}</option>`).join("");
+ $("scenario").innerHTML=Object.entries(META.scenarios).map(([k,v])=>`<option value="${k}">${k} – ${esc(v)}</option>`).join("");}
+async function loadVideos(){const d=await (await fetch("/api/videos")).json();
+ $("videos").innerHTML=d.videos.length?d.videos.map(v=>`<button class="vid ${cur===v.file?"on":""}" data-f="${esc(v.file)}">${esc(v.file)}<span class="tag ${v.labels.length?"done":"todo"}">${v.labels.length?t("labeled"):t("todo")}</span><small>${v.size_mb} MB${v.labels.length?" · "+v.labels.map(l=>esc(l.label_id)).join(", "):""}</small></button>`).join(""):`<p class="empty">videos/ …</p>`;
+ document.querySelectorAll(".vid").forEach(b=>b.onclick=()=>openVideo(b.dataset.f,d.videos.find(v=>v.file===b.dataset.f)));}
+
+function guess(file){const m=file.match(/(P\d{2,4})/i),e=/curl/i.test(file)?"curl":"squat",s=(file.match(/S(1[0-2]|[1-9])(?!\d)/)||[])[0]||"S1";return{pid:m?m[1].toUpperCase():"",ex:e,sc:s};}
+async function openVideo(file,info){
+ if(dirty&&!confirm(lang==="tr"?"Kaydedilmemiş değişiklikler var. Devam edilsin mi?":"Unsaved changes. Continue?"))return;
+ cur=file;pendingStart=pendingGap=null;$("noVideo").style.display="none";$("player").style.display="";$("form").style.display="";
+ $("v").src="/video/"+encodeURIComponent(file);
+ const id=file.replace(/\.[^.]+$/,"").replace(/[^A-Za-z0-9_.-]/g,"_").slice(0,64);
+ label=null;
+ if(info&&info.labels.length){const r=await fetch("/api/labels/"+encodeURIComponent(info.labels[0].label_id));if(r.ok)label=await r.json();}
+ if(!label){const g=guess(file);label={schema:1,label_id:id,participant_id:g.pid,exercise:g.ex,scenario:g.sc,video_file:file,split:null,movements:[],tracking_interruptions:[],planned_change_movement:null,observed_change_movement:null,changed_metrics:[],isolated_deviations:[],uncertain:false,uncertain_reason:"",annotator_id:"",notes:""};}
+ dirty=false;render();loadVideos();}
+
+function sortMv(){label.movements.sort((a,b)=>a.start_s-b.start_s);}
+function render(){
+ ["label_id","participant_id","exercise","scenario","uncertain_reason","annotator_id","notes"].forEach(k=>$(k).value=label[k]||"");$("uncertain").checked=!!label.uncertain;
+ sortMv();let rep=0;
+ $("mv").innerHTML=label.movements.map((m,i)=>{if(m.kind==="complete")rep++;return `<tr class="${m.kind}"><td>${i+1}</td><td>${m.kind==="complete"?rep:"–"}</td><td><select data-k="${i}"><option value="complete"${m.kind==="complete"?" selected":""}>${t("complete")}</option><option value="partial"${m.kind==="partial"?" selected":""}>${t("partial")}</option></select></td><td><input data-s="${i}" value="${m.start_s}"></td><td><input data-e="${i}" value="${m.end_s}"></td><td><button class="btn" data-go="${m.start_s}">${t("seek")}</button> <button class="btn d" data-del="${i}">${t("del")}</button></td></tr>`}).join("");
+ $("gp").innerHTML=label.tracking_interruptions.map((g,i)=>`<tr><td>${i+1}</td><td>${g.start_s} – ${g.end_s} s</td><td><button class="btn" data-go="${g.start_s}">${t("seek")}</button> <button class="btn d" data-gdel="${i}">${t("del")}</button></td></tr>`).join("");
+ const n=label.movements.length,reps=label.movements.filter(m=>m.kind==="complete").length;$("sReps").textContent=reps;$("sAtt").textContent=n;$("sPart").textContent=n-reps;
+ const opts=(sel,none)=>`<option value="">${none}</option>`+(()=>{let rep=0;return label.movements.map((m,i)=>{if(m.kind==="complete")rep++;const tag=m.kind==="partial"?t("partial"):(lang==="tr"?rep+". tekrar":"rep "+rep);return `<option value="${i+1}"${sel===i+1?" selected":""}>${(lang==="tr"?"Hareket ":"Movement ")+(i+1)} (${tag}) · ${m.start_s} s</option>`}).join("")})();
+ $("planned").innerHTML=opts(label.planned_change_movement,t("none"));$("observed").innerHTML=opts(label.observed_change_movement,t("noChange"));
+ $("metrics").innerHTML=(META.change_metrics[label.exercise]||[]).map(k=>`<label><input type="checkbox" data-m="${k}"${label.changed_metrics.includes(k)?" checked":""}>${esc(t("metric")[k]||k)}</label>`).join("");
+ $("isolated").innerHTML=label.movements.map((m,i)=>`<label><input type="checkbox" data-iso="${i+1}"${label.isolated_deviations.includes(i+1)?" checked":""}>${i+1}</label>`).join("")||"<span class='help'>–</span>";
+ bindTable();pend();}
+function bindTable(){
+ document.querySelectorAll("[data-k]").forEach(s=>s.onchange=()=>{label.movements[+s.dataset.k].kind=s.value;dirty=true;render()});
+ document.querySelectorAll("[data-s]").forEach(s=>s.onchange=()=>{label.movements[+s.dataset.s].start_s=+(+s.value).toFixed(3);dirty=true;render()});
+ document.querySelectorAll("[data-e]").forEach(s=>s.onchange=()=>{label.movements[+s.dataset.e].end_s=+(+s.value).toFixed(3);dirty=true;render()});
+ document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{fixRefs(+b.dataset.del+1);label.movements.splice(+b.dataset.del,1);dirty=true;render()});
+ document.querySelectorAll("[data-gdel]").forEach(b=>b.onclick=()=>{label.tracking_interruptions.splice(+b.dataset.gdel,1);dirty=true;render()});
+ document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{$("v").currentTime=+b.dataset.go});
+ document.querySelectorAll("[data-m]").forEach(c=>c.onchange=()=>{const k=c.dataset.m;label.changed_metrics=c.checked?[...new Set([...label.changed_metrics,k])]:label.changed_metrics.filter(x=>x!==k);dirty=true});
+ document.querySelectorAll("[data-iso]").forEach(c=>c.onchange=()=>{const k=+c.dataset.iso;label.isolated_deviations=c.checked?[...new Set([...label.isolated_deviations,k])].sort((a,b)=>a-b):label.isolated_deviations.filter(x=>x!==k);dirty=true});}
+function fixRefs(removed){const f=v=>v==null?v:v===removed?null:v>removed?v-1:v;label.planned_change_movement=f(label.planned_change_movement);label.observed_change_movement=f(label.observed_change_movement);label.isolated_deviations=label.isolated_deviations.filter(v=>v!==removed).map(v=>v>removed?v-1:v);}
+function pend(){const p=$("pending");if(pendingStart!=null){p.textContent=t("pendingStart")(pendingStart);p.style.display=""}else if(pendingGap!=null){p.textContent=t("pendingGap")(pendingGap);p.style.display=""}else p.style.display="none";}
+const now=()=>+$("v").currentTime.toFixed(3);
+function markStart(){pendingStart=now();pend()}
+function markEnd(kind){if(pendingStart==null){alert(t("needStart"));return}const e=now();if(e<=pendingStart){alert(t("endBefore"));return}label.movements.push({start_s:pendingStart,end_s:e,kind});pendingStart=null;dirty=true;render()}
+function markGap(){if(pendingGap==null){pendingGap=now();pend();return}const e=now();if(e>pendingGap){label.tracking_interruptions.push({start_s:pendingGap,end_s:e});label.tracking_interruptions.sort((a,b)=>a.start_s-b.start_s);dirty=true}pendingGap=null;render()}
+$("mStart").onclick=markStart;$("mEnd").onclick=()=>markEnd("complete");$("mPartial").onclick=()=>markEnd("partial");$("mGap").onclick=markGap;
+document.querySelectorAll("[data-step]").forEach(b=>b.onclick=()=>{$("v").currentTime=Math.max(0,$("v").currentTime+(+b.dataset.step))});
+$("rate").onchange=()=>$("v").playbackRate=+$("rate").value;
+$("v").ontimeupdate=()=>$("now").textContent=$("v").currentTime.toFixed(2)+" s";
+document.addEventListener("keydown",e=>{if(!cur||["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName))return;const v=$("v");
+ if(e.code==="Space"){e.preventDefault();v.paused?v.play():v.pause()}
+ else if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();const d=(e.shiftKey?1:1/30)*(e.key==="ArrowRight"?1:-1);v.currentTime=Math.max(0,v.currentTime+d)}
+ else if(e.key==="s"||e.key==="S")markStart();else if(e.key==="e"||e.key==="E")markEnd("complete");else if(e.key==="p"||e.key==="P")markEnd("partial");else if(e.key==="g"||e.key==="G")markGap();});
+["label_id","participant_id","uncertain_reason","annotator_id","notes"].forEach(k=>$(k).oninput=()=>{label[k]=$(k).value.trim();dirty=true});
+$("exercise").onchange=()=>{label.exercise=$("exercise").value;label.changed_metrics=[];dirty=true;render()};
+$("scenario").onchange=()=>{label.scenario=$("scenario").value;dirty=true};
+$("planned").onchange=()=>{label.planned_change_movement=$("planned").value?+$("planned").value:null;dirty=true};
+$("observed").onchange=()=>{label.observed_change_movement=$("observed").value?+$("observed").value:null;dirty=true};
+$("uncertain").onchange=()=>{label.uncertain=$("uncertain").checked;dirty=true};
+$("save").onclick=async()=>{const m=$("msg");m.className="msg";label.participant_id=(label.participant_id||"").toUpperCase();
+ const r=await fetch("/api/labels",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(label)});const j=await r.json();
+ if(!r.ok){m.textContent=j.error;m.className="msg err";return}label.updated=j.updated;dirty=false;m.textContent=t("saved")+" · "+j.updated;m.className="msg ok";loadVideos();};
+$("export").onclick=async()=>{const r=await fetch("/api/export",{method:"POST"});const j=await r.json();$("exportLinks").innerHTML=r.ok?esc(t("exported"))+' <a href="/download/labels/sets.csv">sets.csv</a> · <a href="/download/labels/movements.csv">movements.csv</a><br>'+esc(j.folder):esc(j.error)};
+$("import").onclick=async()=>{const m=$("impMsg");const fd=new FormData();if(!$("impSets").files[0]||!$("impMov").files[0])return;fd.append("sets",$("impSets").files[0]);fd.append("movements",$("impMov").files[0]);
+ let r=await fetch("/api/import",{method:"POST",body:fd});let j=await r.json();
+ if(r.status===409&&confirm(t("overwrite"))){fd.append("overwrite","1");r=await fetch("/api/import",{method:"POST",body:fd});j=await r.json();}
+ m.textContent=r.ok?t("imported")(j.imported):j.error;m.className="msg "+(r.ok?"ok":"err");loadVideos();};
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();return""}};
+loadMeta().then(applyLang);
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+FORMCHECK 1.1 — WINDOWS KULLANIMI
+
+1. ZIP dosyasını tamamen ayıkla (ZIP içinden çalıştırma).
+2. FormCheck-1.1 klasörüne gir. Python 3.11 veya 3.12 önerilir.
+3. install_windows.bat dosyasını çalıştır. İlk kurulumda internet gerekir.
+4. check_system.bat ile kamera 0'ı test et.
+5. start_windows.bat ile uygulamayı başlat. Tarayıcıda http://127.0.0.1:5000 adresini aç.
+6. Önce demo, ardından canlı egzersiz dene. Canlı kaydın saklanması isteğe bağlıdır.
+
+Bu sürüm temiz dağıtım paketidir. Önceki kişisel kayıtlar ve profiller dahil değildir.
+Eski kayıtlarını kullanmak istersen iki uygulamayı da kapat, eski results klasörünü yedekle ve yeni FormCheck-1.1 içindeki boş results klasörüne kopyala. Eski sürümü silme.
+Daha önce kurulmuş sanal ortamı yeni klasöre taşımak yerine yeni kurulum önerilir.
+Windows kamera ve gerçek insan analizi bu ortamda test edilmedi. Sorun olursa CMD çıktısını sakla.

@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="light" data-accent="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FormCheck</title>
+<script>(function(){var d=document.documentElement,g=function(k){try{return localStorage.getItem(k)}catch(e){return null}};var m=g('fc_mode')||'light';if(m==='system')m=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';d.dataset.mode=m==='dark'?'dark':'light';var a=g('fc_accent');d.dataset.accent=['blue','orange','purple','red','teal','gold'].indexOf(a)>=0?a:'blue';if(g('fc_motion')==='reduce')d.dataset.motion='reduce';var l=g('fc_lang');if(['en','tr','de','es','fr','it','pt','pl'].indexOf(l)>=0)d.lang=l})()</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233459E6'/%3E%3Ctext x='12' y='17' text-anchor='middle' font-family='Arial' font-weight='700' font-size='14' fill='white'%3EF%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/fc-theme.css">
+<link rel="stylesheet" href="/static/fc.css">
+<style>
+.ex-svg{width:84px;height:84px}
+.stage .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#c9ced6;padding:24px}
+.gauge{position:relative;height:16px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line)}
+.gauge .band{position:absolute;top:0;bottom:0;border-radius:8px;background:var(--sem-base)}
+.gauge .mark{position:absolute;top:-6px;width:6px;height:28px;margin-left:-3px;border-radius:3px;background:var(--ink)}
+.place svg{width:100%;height:auto;display:block}
+/* Camera-first layout: expand only the preparation and training screens. */
+.page.camera-wide{max-width:1760px;padding:16px clamp(12px,1.5vw,24px) 40px}
+.page.camera-wide #view-workout{gap:10px}
+.page.camera-wide .steps{margin-bottom:0}
+.page.camera-wide #workTitle{font-size:clamp(22px,2.1vw,34px)!important}
+.trainside{display:flex;flex-direction:column;gap:12px;min-width:0}
+.trainwrap,.ready-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+.trainwrap>*{min-width:0}
+#stage,#readyStage{aspect-ratio:16/9;width:100%;border-radius:16px}
+#stage img,#readyStage img{object-fit:contain}
+.train-controls{justify-content:flex-end;gap:8px}
+.train-controls .btn{min-height:38px;padding:7px 13px}
+.train-coach{max-width:none;box-shadow:none;border:1px solid var(--line);padding:10px 14px}
+.train-coach p{font-size:clamp(16px,1.4vw,20px)}
+.trainside .card{padding:16px}
+.ready-layout>.main,.ready-layout>.side{min-width:0;padding:14px}
+#w-ready.camera-active #placeIll{max-width:320px;margin:0 auto;width:100%}
+@media (min-width:900px){
+  .trainwrap,.ready-layout{grid-template-columns:minmax(0,1fr) clamp(220px,19vw,290px)}
+}
+@media (max-width:899px){
+  .train-controls{justify-content:space-between}
+  .trainside .bignum{font-size:clamp(64px,12vw,110px)}
+}
+#w-train:fullscreen{background:var(--bg);color:var(--ink);padding:clamp(8px,1vw,18px);overflow:auto;gap:10px}
+#w-train:fullscreen #stage{height:auto;max-height:calc(100dvh - 145px);min-height:0}
+#w-train:fullscreen .bignum{font-size:clamp(76px,10vw,160px);line-height:1}
+#w-train:fullscreen #stopBtn{font-size:clamp(18px,2vw,26px);min-height:56px}
+@media (min-width:900px){#w-train:fullscreen .trainwrap{grid-template-columns:minmax(0,1fr) clamp(220px,18vw,300px)}}
+@media (max-width:899px){#w-train:fullscreen #stage{max-height:none}}
+</style>
+</head>
+<body>
+<header id="fcHeader"></header>
+<p id="connectionNote" class="note warn" role="status" data-i18n="new.reconnecting" hidden></p>
+
+<main id="main" class="page" tabindex="-1">
+  <!-- ============================================================ HOME -->
+  <section id="view-home" class="stack" aria-labelledby="homeTitle">
+    <section id="guideBanner" class="card row" hidden><div style="flex:1;min-width:200px"><h2 data-i18n="new.welcome"></h2><p class="help" data-i18n="new.guideIntro"></p></div><button type="button" class="btn primary" id="guideOpen" data-i18n="new.guideStart"></button><button type="button" class="btn secondary" id="guideSkip" data-i18n="new.skip"></button></section>
+    <div class="hero">
+      <p class="eyebrow" data-i18n="home.eyebrow"></p>
+      <h1 id="homeTitle" data-i18n="brand.tagline"></h1>
+      <p data-i18n="home.lead"></p>
+    </div>
+
+    <section aria-labelledby="exHead">
+      <h2 class="sechead" id="exHead"><span class="stepnum">1</span><span data-i18n="home.chooseExercise"></span></h2>
+      <div class="grid g2" id="exOpts">
+        <button type="button" class="choice" data-ex="squat" aria-pressed="false">
+          <span class="ill" aria-hidden="true"><svg class="ex-svg" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle cx="60" cy="18" r="8" fill="currentColor" stroke="none"/><path d="M55 28 L33 55 L62 61 L57 88 M52 34 L86 39"/><path d="M33 55 L56 66 L50 88" opacity=".45"/><path d="M14 90H86" stroke-width="3" opacity=".35"/></svg></span>
+          <span><b data-i18n="ex.squat"></b><small data-i18n="home.squatDesc"></small><span class="chip" data-chip></span></span>
+        </button>
+        <button type="button" class="choice" data-ex="curl" aria-pressed="false">
+          <span class="ill" aria-hidden="true"><svg class="ex-svg" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle cx="48" cy="15" r="8" fill="currentColor" stroke="none"/><path d="M48 25 V58 M48 58 L40 88 M48 58 L56 88 M48 31 L51 52 L70 36"/><rect x="66" y="27" width="10" height="13" rx="3" fill="currentColor" stroke="none"/><path d="M14 90H86" stroke-width="3" opacity=".35"/></svg></span>
+          <span><b data-i18n="ex.curl"></b><small data-i18n="home.curlDesc"></small><span class="chip" data-chip></span></span>
+        </button>
+      </div>
+    </section>
+
+    <section aria-labelledby="srcHead">
+      <h2 class="sechead" id="srcHead"><span class="stepnum">2</span><span data-i18n="home.chooseSource"></span></h2>
+      <div class="grid g3" id="srcOpts">
+        <button type="button" class="choice compact" data-kind="live" aria-pressed="false"><span class="ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg></span><b data-i18n="src.live"></b><small data-i18n="home.liveDesc"></small></button>
+        <button type="button" class="choice compact" data-kind="upload" aria-pressed="false"><span class="ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><b data-i18n="src.upload"></b><small data-i18n="home.uploadDesc"></small></button>
+        <button type="button" class="choice compact" data-kind="demo" aria-pressed="false"><span class="ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5 3.5-5 3.5z"/></svg></span><b data-i18n="src.demo"></b><small data-i18n="home.demoDesc"></small></button>
+      </div>
+      <div id="uploadBox" class="stack tight" style="margin-top:14px" hidden>
+        <div class="drop" id="drop" tabindex="0" role="button" aria-describedby="dropS"><b id="dropT" data-i18n="home.dropTitle"></b><span class="muted small" id="dropS" data-i18n="home.dropTypes"></span></div>
+        <input type="file" id="file" accept="video/*,.mp4,.mov,.avi,.mkv,.webm,.m4v" class="hide">
+      </div>
+      <p class="help" id="demoNote" data-i18n="home.demoNote" hidden></p>
+    </section>
+
+    <div class="row" style="gap:16px">
+      <button type="button" class="btn primary big" id="homeGo"></button>
+      <button type="button" class="linkbtn" id="advOpen" data-i18n="adv.open"></button>
+      <span class="muted small" id="busyNote" hidden></span>
+    </div>
+    <p class="note bad" id="homeAlert" role="alert" hidden></p>
+    <p class="small"><b id="milestone"></b></p>
+  </section>
+
+  <!-- ============================================================ WORKOUT -->
+  <section id="view-workout" class="stack" aria-labelledby="workTitle" hidden>
+    <ol class="steps" id="steps" aria-label="Progress"></ol>
+    <h1 id="workTitle" style="font-size:34px;letter-spacing:-.02em"></h1>
+
+    <!-- nothing selected yet / upload & demo start panel -->
+    <div id="w-start" class="card stack" hidden>
+      <p id="startText"></p>
+      <div class="row"><button type="button" class="btn primary big" id="startGo"></button><a class="btn secondary" href="#home" data-i18n="work.change"></a></div>
+    </div>
+
+    <!-- Get Ready (live): the countdown phase of a live job -->
+    <div id="w-ready" class="stack" hidden>
+      <div class="ready-layout">
+        <section class="main card stack place" aria-labelledby="placeHead">
+          <h2 id="placeHead" data-i18n="ready.placement"></h2>
+          <div id="readyStage" class="stage" hidden><img id="readyStream" alt=""><div class="overlay top"><span class="badge" id="readyBadge"><i></i><span></span></span></div><div class="overlay bottom" id="cdWrap" hidden><span class="badge" style="font-size:22px;padding:10px 18px"><span id="cdNum"></span></span></div></div>
+          <div id="placeIll"></div>
+          <p class="help" data-i18n="ready.placementNote"></p>
+        </section>
+        <section class="side card" aria-labelledby="chkHead">
+          <h2 id="chkHead" data-i18n="ready.checks"></h2>
+          <p class="help" id="chkSub"></p>
+          <ul class="checks" id="checks" aria-live="polite"></ul>
+        </section>
+      </div>
+      <div class="card row" style="justify-content:space-between;gap:18px">
+        <div class="stack tight">
+          <div class="row"><span class="lbl" id="cdLbl" data-i18n="ready.countdown"></span><div class="seg" role="group" aria-labelledby="cdLbl" id="cdSeg"><button type="button" data-cd="3">3 s</button><button type="button" data-cd="5">5 s</button><button type="button" data-cd="10">10 s</button></div></div>
+          <label class="switch"><input type="checkbox" id="voice"><span data-i18n="ready.voice"></span></label>
+          <p class="help" id="voiceNotice" role="status"></p>
+          <label class="switch"><input type="checkbox" id="saveReplay"><span data-i18n="ready.saveReplay"></span></label>
+          <p class="help" data-i18n="ready.privacy"></p>
+        </div>
+        <div class="stack tight" style="min-width:240px">
+          <button type="button" class="btn primary big" id="readyGo" data-i18n="ready.go"></button>
+          <button type="button" class="btn secondary" id="readyStop" data-i18n="ready.cancel" hidden></button>
+          <p class="note bad" id="readyAlert" role="alert" hidden></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Train -->
+    <div id="w-train" class="stack" hidden>
+      <p id="connectionTrain" class="note warn" role="status" data-i18n="new.reconnecting" hidden></p>
+      <div class="row train-controls"><label class="switch small"><input id="trainVoice" type="checkbox"><span data-i18n="ready.voice"></span></label><button type="button" class="btn secondary" id="fullWorkout" data-i18n="new.fullscreen"></button></div>
+      <div class="trainwrap">
+        <div class="stack">
+          <div class="stage" id="stage">
+            <img id="stream" alt="">
+            <div class="empty" id="stageEmpty"></div>
+            <div class="overlay top" style="justify-content:space-between"><span class="badge" id="liveBadge"><i></i><span id="liveText"></span></span><span class="badge" id="trackBadge"><i></i><span id="trackText"></span></span></div>
+          </div>
+          <div class="coach train-coach" aria-live="polite"><small data-i18n="train.coach"></small><p id="coachText"></p></div>
+          <div class="prog" id="prog" hidden><i id="progI"></i></div>
+          <p class="note warn" id="perfNote" role="status" hidden></p>
+        </div>
+        <aside class="trainside">
+          <div class="card" style="text-align:center"><p class="eyebrow" data-i18n="train.reps"></p><p class="bignum" id="repNum" aria-live="polite">0</p><p class="muted" id="repSub"></p></div>
+          <div class="card stack tight"><h3 data-i18n="train.startingForm"></h3><p id="baseState" class="small"></p><div id="gaugeWrap"></div></div>
+          <button type="button" class="btn primary big" id="stopBtn"></button>
+          <p class="help small" id="fpsText"></p>
+        </aside>
+      </div>
+      <div class="card"><ul class="beads" id="liveBeads" aria-label=""></ul><div id="liveLegend"></div></div>
+    </div>
+
+    <!-- Error / recovery -->
+    <div id="w-error" class="stack" hidden>
+      <section class="card errbox stack" aria-labelledby="errTitle" role="alert">
+        <div class="head"><span class="bang" aria-hidden="true">!</span><div class="stack tight"><h2 id="errTitle" style="font-size:26px"></h2><p id="errText"></p></div></div>
+        <div class="row" id="errCamRow">
+          <label class="lbl" for="errCam" data-i18n="err.cameraIndex"></label>
+          <select id="errCam"></select>
+          <button type="button" class="btn primary" id="errRetry" data-i18n="err.retry"></button>
+          <a id="partialLink" class="btn secondary" href="/progress" data-i18n="new.reviewPartial" hidden></a>
+        </div>
+        <details class="more"><summary data-i18n="err.troubleshoot"></summary><div class="stack tight"><ul id="errTips" style="margin:0;padding-left:20px"></ul><p class="help" id="errRaw"></p></div></details>
+      </section>
+      <section class="card"><h3 data-i18n="err.checked"></h3><ul class="checks" id="errChecks"></ul></section>
+      <section class="card stack tight"><h3 data-i18n="err.otherWays"></h3><p data-i18n="err.otherText"></p><div class="row"><button type="button" class="btn secondary" id="errUpload" data-i18n="src.upload"></button><button type="button" class="btn secondary" id="errDemo" data-i18n="err.tryDemo"></button></div></section>
+    </div>
+
+    <!-- Results -->
+    <div id="w-results" class="stack" hidden>
+      <div class="grid g4" id="resTiles"></div>
+      <section class="card stack tight" aria-labelledby="stripHead">
+        <div class="row" style="justify-content:space-between"><h2 id="stripHead" data-i18n="res.strip"></h2><span class="help" data-i18n="res.stripHelp"></span></div>
+        <ul class="beads" id="resBeads" role="group"></ul>
+        <div id="resLegend"></div>
+      </section>
+      <div class="split">
+        <section class="main card stack" aria-labelledby="cmpHead">
+          <div class="row" style="justify-content:space-between"><h2 id="cmpHead"></h2>
+            <div class="seg" role="group" data-i18n-attr="aria-label:compare.view"><button type="button" data-view="side" data-i18n="compare.side"></button><button type="button" data-view="overlay" data-i18n="compare.overlay"></button></div></div>
+          <div id="cmpBody"></div>
+          <div><h3 data-i18n="compare.changed"></h3><div id="cmpChanged"></div></div>
+          <div id="cmpReplay"></div>
+        </section>
+        <aside class="side stack">
+          <div id="resVerdict"></div>
+          <section class="card stack tight"><h3 data-i18n="rules.title"></h3><p class="help" data-i18n="rules.note"></p><div id="resRules"></div></section>
+        </aside>
+      </div>
+      <div class="row">
+        <button type="button" class="btn primary big" id="newWorkout" data-i18n="res.new"></button>
+        <a class="btn secondary" id="dlPdf" download></a>
+        <a class="btn secondary" id="openReport" target="_blank" rel="noopener"></a>
+        <a class="btn secondary" id="dlCsv" download data-i18n="res.csv"></a>
+        <a class="btn ghost" id="toResearch" data-i18n="res.research"></a>
+      </div>
+      <p class="help" id="reportLangNote" hidden></p>
+      <details class="more" id="moreBox"><summary data-i18n="res.detailed"></summary><div id="explorer" class="stack"></div></details>
+      <p class="muted small" data-i18n="res.disclaimer"></p>
+    </div>
+  </section>
+</main>
+
+<footer class="fc-foot"><span data-i18n="foot.disclaimer"></span><span>Personalized Exercise Technique Consistency Analysis · İstanbul Nişantaşı University · ESOF433 · Group 10</span></footer>
+
+<!-- Advanced settings -->
+<dialog id="advDialog" aria-labelledby="advTitle">
+  <div class="dh"><h2 id="advTitle" data-i18n="adv.title"></h2><button type="button" class="xbtn" data-close data-i18n-attr="aria-label:common.close">×</button></div>
+  <div class="db stack">
+    <p class="help" data-i18n="adv.note"></p>
+    <div class="grid g2">
+      <div class="field"><label for="profileSelect" data-i18n="adv.profile"></label><div class="row" style="flex-wrap:nowrap"><select id="profileSelect" style="flex:1;min-width:0"></select><button type="button" class="btn secondary" id="newProfile" data-i18n="adv.new"></button></div></div>
+      <div class="field"><label for="workoutSelect" data-i18n="adv.workout"></label><div class="row" style="flex-wrap:nowrap"><select id="workoutSelect" style="flex:1;min-width:0"></select><button type="button" class="btn secondary" id="newWorkout2" data-i18n="adv.new"></button></div></div>
+    </div>
+    <p class="help" data-i18n="adv.groupNote"></p>
+    <h3 data-i18n="adv.analysis"></h3>
+    <div class="grid g3">
+      <div class="field"><label for="baseline" data-i18n="adv.baseline"></label><select id="baseline"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
+      <div class="field"><label for="persistence" data-i18n="adv.persistence"></label><select id="persistence"><option value="2" selected>2</option><option value="3">3</option></select></div>
+      <div class="field"><label for="poseModel" data-i18n="adv.model"></label><select id="poseModel"><option value="lite" data-i18n="model.lite"></option><option value="full" selected data-i18n="model.full"></option><option value="heavy" data-i18n="model.heavy"></option></select></div>
+    </div>
+    <p class="help" data-i18n="adv.analysisNote"></p>
+    <h3 data-i18n="adv.camera"></h3>
+    <div class="grid g2">
+      <div class="field"><label for="cameraIndex" data-i18n="adv.cameraIndex"></label><select id="cameraIndex"></select></div>
+      <div class="field"><label for="resolution" data-i18n="adv.resolution"></label><select id="resolution"><option>640x480</option><option selected>1280x720</option><option>1920x1080</option></select></div>
+    </div>
+    <p class="help" data-i18n="adv.cameraNote"></p>
+    <p class="help" id="groupStatus" role="status"></p>
+  </div>
+</dialog>
+
+<dialog id="nameDialog" aria-labelledby="nameTitle">
+  <form method="dialog" id="nameForm">
+    <div class="dh"><h2 id="nameTitle"></h2><button type="button" class="xbtn" data-close data-i18n-attr="aria-label:common.close">×</button></div>
+    <div class="db stack"><div class="field"><label for="nameInput" data-i18n="adv.name"></label><input type="text" id="nameInput" maxlength="60" required></div>
+      <p class="note bad" id="nameErr" role="alert" hidden></p>
+      <div class="row"><button type="submit" class="btn primary" value="ok" data-i18n="common.create"></button><button type="button" class="btn secondary" data-close data-i18n="common.cancel"></button></div></div>
+  </form>
+</dialog>
+
+<dialog id="guideDialog" aria-labelledby="guideTitle"><div class="dh"><h2 id="guideTitle" data-i18n="new.welcome"></h2><button type="button" class="xbtn" data-close data-i18n-attr="aria-label:common.close">×</button></div><div class="db stack"><p id="guideCount" class="eyebrow"></p><h3 id="guideHeading"></h3><p id="guideText"></p><div class="row"><button type="button" class="btn secondary" id="guideBack" data-i18n="new.back"></button><button type="button" class="btn primary" id="guideNext"></button><button type="button" class="btn ghost" id="guideDismiss" data-i18n="new.skip"></button></div></div></dialog>
+<dialog id="helpDialog" aria-labelledby="helpTitle">
+  <div class="dh"><h2 id="helpTitle" data-i18n="help.title"></h2><button type="button" class="xbtn" data-close data-i18n-attr="aria-label:common.close">×</button></div>
+  <div class="db stack">
+    <p data-i18n="help.intro"></p><button type="button" class="btn secondary" id="guideAgain" data-i18n="new.guideStart"></button>
+    <ol class="stack tight" style="padding-left:20px;margin:0"><li data-i18n="help.s1"></li><li data-i18n="help.s2"></li><li data-i18n="help.s3"></li><li data-i18n="help.s4"></li><li data-i18n="help.s5"></li></ol>
+    <h3 data-i18n="help.meaning"></h3><div id="helpLegend"></div>
+    <h3 data-i18n="help.tips"></h3><ul style="padding-left:20px;margin:0"><li data-i18n="help.t1"></li><li data-i18n="help.t2"></li><li data-i18n="help.t3"></li></ul>
+    <h3 data-i18n="help.limits"></h3><p data-i18n="help.limitsText"></p>
+  </div>
+</dialog>
+
+<script src="/static/fc-core.js"></script>
+<script src="/static/fc-analysis.js"></script>
+<script src="/static/fc-progress.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const t = (k, v) => FC.t(k, v), esc = FC.esc;
+
+// ------------------------------------------------------------------ state
+let exercise = "curl", kind = "live", file = null;
+let job = null, status = null, timer = null, replayURL = null, view = "home";
+let runningSince = null, selectedAttempt = null, compareView = "side", explorer = null, countdown = 5;
+const spoken = new Set();
+let profileData = { profiles: [{ id: "guest", name: "Guest" }], workouts: [] };
+let profileId = "guest", workoutId = "";
+const ss = { get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) {} } };
+try { profileId = localStorage.getItem("fc_profile") || "guest"; workoutId = localStorage.getItem("fc_workout") || ""; } catch (e) {}
+const busy = () => !!(job && status && !["done", "error"].includes(status.state));
+
+// ------------------------------------------------------------------ routing
+function route() {
+  const h = (location.hash || "#home").slice(1);
+  view = h === "workout" ? "workout" : "home";
+  if (h === "settings") { history.replaceState(null, "", "#home"); setTimeout(() => { renderAdv(); $("advDialog").showModal(); }, 0); }
+  $("view-home").hidden = view !== "home";
+  $("view-workout").hidden = view !== "workout";
+  FC.setActiveNav(view);
+  render();
+}
+window.addEventListener("hashchange", () => { route(); $("main").focus({ preventScroll: true }); });
+function go(v) { if (location.hash !== "#" + v) location.hash = v; else route(); }
+
+// ------------------------------------------------------------------ home
+function renderHome() {
+  document.querySelectorAll("#exOpts [data-ex]").forEach(b => {
+    const on = b.dataset.ex === exercise;
+    b.setAttribute("aria-pressed", String(on)); b.disabled = busy();
+    b.querySelector("[data-chip]").textContent = t(on ? "home.selected" : "home.choose");
+  });
+  document.querySelectorAll("#srcOpts [data-kind]").forEach(b => { b.setAttribute("aria-pressed", String(b.dataset.kind === kind)); b.disabled = busy(); });
+  $("uploadBox").hidden = kind !== "upload";
+  $("demoNote").hidden = kind !== "demo";
+  if (file) { $("dropT").textContent = file.name; $("dropS").textContent = FC.fmt(file.size / 1048576, 1) + " MB"; $("drop").classList.add("has"); }
+  $("homeGo").textContent = busy() ? t("home.backToWorkout") : t(kind === "live" ? "home.goLive" : kind === "upload" ? "home.goUpload" : "home.goDemo");
+  $("busyNote").hidden = !busy(); $("busyNote").textContent = busy() ? t("home.busy") : "";
+}
+document.querySelectorAll("#exOpts [data-ex]").forEach(b => b.onclick = () => { if (busy()) return; exercise = b.dataset.ex; clearFinished(); render(); });
+document.querySelectorAll("#srcOpts [data-kind]").forEach(b => b.onclick = () => { if (busy()) return; kind = b.dataset.kind; clearFinished(); render(); });
+$("drop").onclick = () => $("file").click();
+$("drop").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } };
+$("file").onchange = () => { if ($("file").files[0]) setFile($("file").files[0]); };
+$("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
+$("drop").ondragleave = () => $("drop").classList.remove("over");
+$("drop").ondrop = e => { e.preventDefault(); $("drop").classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) setFile(f); };
+function setFile(f) { file = f; $("homeAlert").hidden = true; render(); }
+$("homeGo").onclick = () => {
+  $("homeAlert").hidden = true;
+  if (busy()) { go("workout"); return; }
+  clearFinished();
+  if (kind === "live") { go("workout"); return; }
+  if (kind === "upload" && !file) { showAlert("homeAlert", t("err.noFile")); return; }
+  startJob().then(ok => { if (ok) go("workout"); });
+};
+function clearFinished() { if (status && ["done", "error"].includes(status.state)) resetJob(); }
+
+// ------------------------------------------------------------------ starting a job (existing API, unchanged)
+function form() {
+  const fd = new FormData();
+  fd.append("kind", kind); fd.append("exercise", exercise);
+  fd.append("profile_id", profileId); fd.append("workout_id", workoutId);
+  fd.append("camera", $("cameraIndex").value); fd.append("resolution", $("resolution").value);
+  fd.append("model", $("poseModel").value); fd.append("persistence", $("persistence").value);
+  fd.append("baseline", $("baseline").value); fd.append("countdown", String(countdown));
+  if (kind === "live" && $("saveReplay").checked) fd.append("save_replay", "1");
+  if (kind === "upload" && file) fd.append("video", file);
+  return fd;
+}
+async function startJob() {
+  const alertId = kind === "live" ? "readyAlert" : view === "workout" ? "readyAlert" : "homeAlert";
+  ["homeAlert", "readyAlert"].forEach(id => $(id).hidden = true);
+  const btns = [$("homeGo"), $("readyGo"), $("startGo"), $("errRetry")];
+  btns.forEach(b => b.disabled = true);
+  if (kind === "upload") $("homeGo").textContent = t("home.uploading");
+  try {
+    const r = await fetch("/api/start", { method: "POST", body: form() });
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    if (!r.ok) {
+      const key = { no_file: "err.noFile", bad_type: "err.badType", camera_busy: "err.busy", too_large: "err.tooLarge", bad_number: "err.badSetting" }[j.code];
+      throw new Error(key ? t(key) : (t("err.start") + (j.error ? " (" + j.error + ")" : "")));
+    }
+    if (replayURL) URL.revokeObjectURL(replayURL);
+    replayURL = kind === "upload" && file ? URL.createObjectURL(file) : null;
+    job = j.id; pollFailed = false; status = { state: "starting", kind, exercise, events: [] };
+    runningSince = null; selectedAttempt = null; explorer = null; spoken.clear();
+    ss.set("fc_job", JSON.stringify({ id: job, kind, exercise }));
+    clearInterval(timer); timer = setInterval(poll, 350); poll();
+    render(); return true;
+  } catch (e) {
+    showAlert(alertId, e.message || t("err.start")); return false;
+  } finally { btns.forEach(b => b.disabled = false); render(); }
+}
+function showAlert(id, msg) { $(id).textContent = msg; $(id).hidden = false; }
+async function stopJob() {
+  if (!job) return;
+  $("stopBtn").disabled = true; $("readyStop").disabled = true;
+  try { const r = await fetch("/api/stop/" + job, { method: "POST" }); if (!r.ok) throw new Error(); }
+  catch (e) { $("stopBtn").disabled = false; $("readyStop").disabled = false; FC.toast(t("err.stop")); }
+}
+function resetJob() {
+  if (busy()) return;
+  clearInterval(timer); job = null; status = null; pollFailed = false; runningSince = null; selectedAttempt = null; explorer = null;
+  ss.set("fc_job", null);
+  ["stream", "readyStream"].forEach(id => $(id).removeAttribute("src"));
+  if (replayURL) { URL.revokeObjectURL(replayURL); replayURL = null; }
+}
+let pollInFlight = false, pollFailed = false;
+async function poll() {
+  if (!job || pollInFlight) return;
+  const id = job; pollInFlight = true;
+  const controller = new AbortController(), timeout = setTimeout(()=>controller.abort(), 5000);
+  try {
+    const r = await fetch("/api/status/" + id, { cache: "no-store", signal:controller.signal });
+    if (r.status === 404) { if (job === id) { clearInterval(timer); job = null; status = null; ss.set("fc_job", null); render(); } return; }
+    if (!r.ok) throw new Error("status");
+    const s = await r.json(); if (job !== id) return;
+    const prev = status && status.state;
+    status = s; pollFailed = false;
+    if (s.state === "running" && runningSince == null) runningSince = Date.now();
+    if (s.result && s.model) s.result.model = s.model;
+    speak(s);
+    if (["done", "error"].includes(s.state)) { clearInterval(timer); if (prev !== s.state && view !== "workout") FC.toast(t(s.state === "done" ? "res.readyToast" : "err.toast")); }
+    render();
+  } catch (e) { if (job === id) { pollFailed = true; render(); } } finally { clearTimeout(timeout); pollInFlight = false; }
+}
+
+// ------------------------------------------------------------------ workout views
+function phase() {
+  if (!job || !status) return kind === "live" ? "ready" : "start";
+  const st = status.state;
+  if (st === "error") return "error";
+  if (st === "done") return "results";
+  if (status.kind === "live" && ["starting", "loading", "countdown"].includes(st)) return "ready";
+  return "train";
+}
+function renderSteps(p) {
+  const live = (status ? status.kind : kind) === "live";
+  const steps = live ? [["exercise", "step.exercise"], ["ready", "step.ready"], ["train", "step.train"], ["results", "step.review"]]
+                     : [["exercise", "step.exercise"], ["train", "step.analyse"], ["results", "step.review"]];
+  const cur = p === "error" ? (live ? "ready" : "train") : p === "start" ? "train" : p;
+  const idx = steps.findIndex(s => s[0] === cur);
+  $("steps").setAttribute("aria-label", t("step.label"));
+  $("steps").innerHTML = steps.map((s, i) => '<li class="' + (i < idx ? "done" : "") + '"' + (i === idx ? ' aria-current="step"' : "") + ">" + (i < idx ? "✓ " : "") + esc(String(i + 1).padStart(2, "0") + " " + t(s[1])) + "</li>").join("");
+}
+function renderWorkout() {
+  const p = phase();
+  renderSteps(p);
+  ["start", "ready", "train", "error", "results"].forEach(x => $("w-" + x).hidden = x !== p);
+  const ex = FA.exName(status ? (status.exercise || exercise) : exercise);
+  if (p === "start") {
+    $("workTitle").textContent = t(kind === "upload" ? "work.uploadTitle" : "work.demoTitle");
+    $("startText").textContent = kind === "upload" ? (file ? t("work.uploadReady", { name: file.name, ex }) : t("err.noFile")) : t("work.demoReady", { ex });
+    $("startGo").textContent = t(kind === "upload" ? "home.goUpload" : "home.goDemo");
+    $("startGo").disabled = kind === "upload" && !file;
+  }
+  if (p === "ready") renderReady();
+  if (p === "train") renderTrain();
+  if (p === "error") renderError();
+  if (p === "results") renderResults();
+}
+$("startGo").onclick = () => startJob();
+
+// Get Ready: placement guide + checks derived from the live job only.
+function placementSVG(ex) {
+  const person = ex === "curl"
+    ? '<g style="stroke:var(--acc)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M400 92 V178 M400 178 L386 262 M400 178 L414 262 M400 104 L404 142 L430 118"/></g><circle cx="400" cy="72" r="16" style="fill:var(--acc)"/>'
+    : '<g style="stroke:var(--acc)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M404 112 L368 178 L414 190 L404 262 M400 122 L452 132"/></g><circle cx="412" cy="94" r="16" style="fill:var(--acc)"/>';
+  return '<svg viewBox="0 0 520 300" role="img" aria-label="' + esc(t("ready.placementAria")) + '">' +
+    '<rect x="0" y="0" width="520" height="300" rx="16" style="fill:var(--tint)"/>' +
+    '<rect x="20" y="262" width="480" height="5" rx="2.5" style="fill:var(--line)"/>' +
+    '<g style="stroke:var(--ink-2)" stroke-width="4" stroke-linecap="round" fill="none"><path d="M76 262 L96 168 L116 262 M96 168 V152"/></g>' +
+    '<rect x="66" y="122" width="60" height="36" rx="8" style="fill:var(--acc)"/><circle cx="108" cy="140" r="9" style="fill:var(--surface)"/>' +
+    '<path d="M126 140 L470 46 M126 140 L470 266" style="stroke:var(--acc)" stroke-width="2" stroke-dasharray="6 6" opacity=".7"/>' +
+    person +
+    '<path d="M140 178 H470" style="stroke:var(--ink-3)" stroke-width="2" stroke-dasharray="3 6"/>' +
+    '<text x="146" y="172" font-size="14" font-weight="700" style="fill:var(--ink-2)">' + esc(t("ready.hip")) + "</text>" +
+    '<path d="M126 284 H384 M126 278 V290 M384 278 V290" style="stroke:var(--acc)" stroke-width="3"/>' +
+    '<text x="255" y="280" text-anchor="middle" font-size="15" font-weight="800" style="fill:var(--acc-ink)">' + esc(t("ready.distance")) + "</text></svg>";
+}
+function checkStates() {
+  // Before /api/start nothing has been measured: every row says "Not started".
+  const s = job ? status : null, st = s ? s.state : null, setup = (s && s.setup) || {};
+  const failCam = s && s.error_code === "camera", failModel = s && s.error_code === "model";
+  const framesSeen = !!(s && s.actual_resolution);   // a frame was read after the model was created
+  const res = [];
+  const row = (key, state, label) => res.push({ key, state, label });
+  if (!s) { ["camera", "model", "joints", "start", "stable"].forEach(k => row(k, "idle", t("chk.notStarted"))); return res; }
+  row("camera", failCam ? "fail" : (framesSeen || st === "loading") ? "ready" : "wait", t(failCam ? "chk.failed" : (framesSeen || st === "loading") ? "chk.ready" : "chk.opening"));
+  row("model", failModel ? "fail" : failCam ? "idle" : framesSeen ? "ready" : st === "loading" ? "wait" : "idle", t(failModel ? "chk.failed" : failCam ? "chk.notChecked" : framesSeen ? "chk.ready" : st === "loading" ? "chk.loading" : "chk.waiting"));
+  const measuring = framesSeen && ["countdown", "running"].includes(st);
+  const live = (ok, waitKey) => measuring ? (ok ? ["ready", t("chk.ready")] : ["wait", t(waitKey)]) : ["idle", t("chk.waiting")];
+  const j = live(setup.visible, "chk.notVisible"), sp = live(setup.start_pose, "chk.waiting"), sb = live(setup.stable, "chk.checking");
+  row("joints", j[0], j[1]); row("start", sp[0], sp[1]); row("stable", sb[0], sb[1]);
+  if (st === "running") res.forEach(r => { if (["joints", "start", "stable"].includes(r.key)) { r.state = "ready"; r.label = t("chk.ready"); } });
+  return res;
+}
+function checksHtml(list) {
+  const sym = { ready: "✓", wait: "…", fail: "!", idle: "–" };
+  return list.map(c => '<li class="st-' + c.state + '"><span class="ico" aria-hidden="true">' + sym[c.state] + '</span><span class="lab">' + esc(t("chk." + c.key)) + '</span><span class="st">' + esc(c.label) + "</span></li>").join("");
+}
+function renderReady() {
+  const ex = status ? status.exercise : exercise;
+  $("workTitle").textContent = t("ready.title");
+  $("placeIll").innerHTML = placementSVG(ex);
+  const active = !!job;
+  $("checks").innerHTML = checksHtml(checkStates());
+  $("chkSub").textContent = t(active ? "ready.checksLive" : "ready.checksIdle", { ex: FA.exName(ex) });
+  $("w-ready").classList.toggle("camera-active", active);
+  $("readyStage").hidden = !active;
+  if (active && !$("readyStream").getAttribute("src")) $("readyStream").src = "/stream/" + job + "?" + Date.now();
+  const st = status ? status.state : null;
+  $("readyBadge").querySelector("span").textContent = !active ? "" : t(st === "loading" ? "state.loading" : st === "countdown" ? "state.getReady" : "state.starting");
+  const cdOn = active && st === "countdown" && status.countdown != null;
+  $("cdWrap").hidden = !cdOn;
+  if (cdOn) $("cdNum").textContent = status.countdown > 0 ? t("ready.countdownLeft", { s: Math.ceil(status.countdown) }) : t("ready.waitPose");
+  document.querySelectorAll("#cdSeg [data-cd]").forEach(b => { b.setAttribute("aria-pressed", String(Number(b.dataset.cd) === countdown)); b.disabled = active; });
+  $("saveReplay").disabled = active; $("readyGo").hidden = active; $("readyStop").hidden = !active; $("readyStop").disabled = false;
+}
+document.querySelectorAll("#cdSeg [data-cd]").forEach(b => b.onclick = () => { countdown = Number(b.dataset.cd); renderReady(); });
+$("readyGo").onclick = () => { kind = "live"; startJob(); };
+$("readyStop").onclick = stopJob;
+
+function mmss(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); }
+function renderTrain() {
+  $("trainVoice").checked=$("voice").checked;
+  const s = status || {}, ex = s.exercise || exercise, live = s.kind === "live";
+  $("workTitle").textContent = t(live ? "train.titleLive" : s.kind === "upload" ? "train.titleUpload" : "train.titleDemo", { ex: FA.exName(ex) });
+  if (job && !$("stream").getAttribute("src")) $("stream").src = "/stream/" + job + "?" + Date.now();
+  $("stageEmpty").hidden = true;
+  const lb = $("liveBadge");
+  lb.className = "badge" + (s.state === "running" && live ? " live" : "");
+  $("liveText").textContent = live && s.state === "running" ? t("train.live") + " · " + mmss(Date.now() - (runningSince || Date.now())) + " · " + FA.exName(ex)
+    : s.state === "running" ? t("train.analysing", { p: s.progress != null ? FC.pct(s.progress) : "" }) + " · " + FA.exName(ex)
+    : t("state." + (s.state === "finishing" ? "finishing" : s.state === "loading" ? "loading" : "starting"));
+  const tracking = s.tracking_ok !== false || s.state !== "running";
+  $("trackBadge").className = "badge " + (tracking ? "ok" : "bad");
+  $("trackText").textContent = t(tracking ? "train.tracking" : "train.lost");
+  $("prog").hidden = s.kind !== "upload"; if (s.progress != null) $("progI").style.width = (s.progress * 100).toFixed(1) + "%";
+  const P = s.performance || {};
+  $("fpsText").textContent = P.fps != null && s.kind !== "demo" ? t("train.fps", { fps: FC.fmt(P.fps, 1) }) : "";
+  const slow = live && P.level && P.level !== "ok" && ["running", "countdown"].includes(s.state);
+  $("perfNote").hidden = !slow;
+  if (slow) $("perfNote").textContent = t(P.level === "too_slow" ? "train.tooSlow" : "train.slow", { fps: P.fps == null ? "?" : FC.fmt(P.fps, 1) }) + (P.suggest_lite ? " " + t("train.tryLite") : "");
+  // counter
+  const ev = s.events || [];
+  const nb = s.baseline_count || 0;
+  const nc = s.compared_count ?? 0;
+  const out = Math.max(0, (s.attempts || 0) - (s.reps || 0));
+  $("repNum").textContent = s.reps != null ? s.reps : 0;
+  $("repSub").textContent = t("train.split", { b: nb, c: nc }) + (out ? " · " + t("train.notCounted", { n: out }) : "");
+  // starting form
+  const n = s.baseline_n || Number($("baseline").value), c = s.baseline_count || 0;
+  $("baseState").textContent = s.baseline_quality_status === "unstable" ? t("train.baseUnstable") : c >= n && n ? t("train.baseReady", { reps: (s.baseline_reps || []).join(", ") }) : t("train.baseBuilding", { c, n });
+  const bp = s.baseline_primary, angle = s.angle;
+  const label = t(ex === "curl" ? "angle.elbow" : "angle.knee");
+  if (bp && Number.isFinite(bp.median)) {
+    const lo = Math.max(0, bp.median - bp.threshold), hi = Math.min(180, bp.median + bp.threshold);
+    $("gaugeWrap").innerHTML = '<div class="gauge" role="img" aria-label="' + esc(t("new.peakRange", { lo: Math.round(lo), hi: Math.round(hi) })) + '"><span class="band" style="left:' + (lo / 180 * 100) + "%;width:" + ((hi - lo) / 180 * 100) + '%"></span>' + "" + '</div><p class="help">' + esc(label + ": " + (angle == null ? "—" : angle + "°") + " · " + t("new.peakRange", {lo: Math.round(lo), hi: Math.round(hi)})) + "</p>";
+  } else {
+    $("gaugeWrap").innerHTML = '<p class="help">' + esc(label + ": " + (angle == null ? "—" : angle + "°") + " · " + t("train.gaugeLater")) + "</p>";
+  }
+  // coach: newest movement message, otherwise what the tracker is waiting for
+  const last = ev[0];
+  $("coachText").textContent = last ? FA.eventText(last, ex) : t(s.state === "running" ? "coach." + (s.phase || "wait_top") : "coach.wait");
+  $("liveBeads").setAttribute("aria-label", t("train.beadsAria"));
+  $("liveBeads").innerHTML = FA.beadsFromEvents(ev) || '<li class="help">' + esc(t("train.beadsEmpty")) + "</li>";
+  $("liveLegend").innerHTML = FA.legend(["base", "ok", "warn", "bad", "skip"]);
+  $("stopBtn").textContent = t(live ? "train.finish" : "train.stop");
+  $("stopBtn").disabled = !["running", "countdown", "loading", "starting"].includes(s.state);
+}
+$("stopBtn").onclick = stopJob;
+$("trainVoice").onchange=()=>{ $("voice").checked=$("trainVoice").checked; $("voice").dispatchEvent(new Event("change")); $("trainVoice").checked=$("voice").checked; };
+$("fullWorkout").hidden = !document.fullscreenEnabled;
+$("fullWorkout").onclick = async () => { try { if(document.fullscreenElement) await document.exitFullscreen(); else await $("w-train").requestFullscreen(); } catch(e) { FC.toast(t("new.fullscreenError")); } };
+document.addEventListener("fullscreenchange", () => { $("fullWorkout").textContent = t(document.fullscreenElement ? "new.exitFullscreen" : "new.fullscreen"); });
+setInterval(() => { if (view === "workout" && phase() === "train" && status && status.kind === "live" && status.state === "running") $("liveText").textContent = t("train.live") + " · " + mmss(Date.now() - (runningSince || Date.now())) + " · " + FA.exName(status.exercise); }, 1000);
+
+// Errors: plain message + recovery. Raw text only in the troubleshooting section.
+function renderError() {
+  const s = status || {}, interrupted = s.error_code === "camera_disconnected", code = interrupted ? "camera" : s.error_code || "other", cam = code === "camera";
+  $("workTitle").textContent = t("err.heading");
+  $("errTitle").textContent = t(interrupted ? "new.disconnected" : "err." + code + ".title");
+  $("errText").textContent = t(interrupted ? "new.partialSaved" : "err." + code + ".text");
+  $("partialLink").hidden = !interrupted || !s.result;
+  $("errCamRow").hidden = !(s.kind === "live" && (cam || code === "other"));
+  if (!$("errCam").options.length) for (let i = 0; i <= 9; i++) $("errCam").add(new Option(String(i), String(i)));
+  $("errCam").value = $("cameraIndex").value;
+  const tips = ["camera", "model", "video"].includes(code) ? [1, 2, 3].map(i => t("err." + code + ".tip" + i)) : [t("err.other.tip1")];
+  $("errTips").innerHTML = tips.map(x => "<li>" + esc(x) + "</li>").join("");
+  $("errRaw").textContent = s.error ? t("err.technical", { msg: s.error }) : "";
+  const camState = cam ? ["fail", t("chk.failed")] : s.actual_resolution ? ["ready", t("chk.ready")] : ["idle", t("chk.notChecked")];
+  const modelState = code === "model" ? ["fail", t("chk.failed")] : s.actual_resolution ? ["ready", t("chk.ready")] : ["idle", t("chk.notChecked")];
+  const list = s.kind === "live" ? [{ key: "camera", state: camState[0], label: camState[1] }, { key: "model", state: modelState[0], label: modelState[1] }, { key: "perm", state: "wait", label: t("chk.manual") }]
+    : [{ key: "file", state: code === "video" ? "fail" : "ready", label: t(code === "video" ? "chk.failed" : "chk.ready") }, { key: "model", state: modelState[0], label: modelState[1] }];
+  $("errChecks").innerHTML = checksHtml(list);
+}
+$("errRetry").onclick = () => { $("cameraIndex").value = $("errCam").value; const ex = status && status.exercise; resetJob(); if (ex) exercise = ex; kind = "live"; startJob(); };
+$("errUpload").onclick = () => { resetJob(); kind = "upload"; go("home"); render(); setTimeout(() => $("drop").focus(), 50); };
+$("errDemo").onclick = () => { const ex = status && status.exercise; resetJob(); if (ex) exercise = ex; kind = "demo"; startJob(); };
+
+// Results: real attempts, real poses, counts split into baseline vs compared.
+function renderResults() {
+  const s = status, R = s.result, D = R.details;
+  $("workTitle").textContent = R.counted ? t("res.title", { n: R.counted }) : t("res.titleNone");
+  const C = (D && D.insights && D.insights.consistency) || null;
+  const bl = FA.verdict(s).baseline;
+  const tile = (v, k) => '<div class="tile"><b>' + esc(v) + "</b><span>" + esc(k) + "</span></div>";
+  $("resTiles").innerHTML = tile(bl, t("res.tileBaseline")) + tile(C && C.assessed ? C.consistent + "/" + C.assessed : "—", t("res.tileConsistent")) +
+    tile(C && C.assessed ? C.deviating + "/" + C.assessed : "—", t("res.tileDeviating")) + tile(R.left_out != null ? R.left_out : "—", t("res.tileNotCounted"));
+  $("resVerdict").innerHTML = FA.verdictHtml(s);
+  $("resRules").innerHTML = FA.rulesHtml(s) || '<p class="help">' + esc(t("rules.none")) + "</p>";
+  const attempts = (D && D.attempts) || [];
+  if (selectedAttempt == null && attempts.length) {
+    // First change, else possible change, else the last counted rep that was compared.
+    const compared = attempts.filter(a => a.number != null && a.role !== "baseline" && a.peak_pose && a.peak_pose.points);
+    selectedAttempt = D.change_attempt || D.possible_change_attempt || (compared.length ? compared[compared.length - 1] : attempts[attempts.length - 1]).attempt_id;
+  }
+  $("resBeads").setAttribute("aria-label", t("res.strip"));
+  $("resBeads").innerHTML = attempts.map(a => FA.bead(FA.attemptKind(a), FA.repLabel(a.number, a.attempt_id), { button: true, id: a.attempt_id, pressed: a.attempt_id === selectedAttempt, caption: a.number != null ? a.number : "×" })).join("") || '<li class="help">' + esc(t("res.noAttempts")) + "</li>";
+  $("resBeads").querySelectorAll("[data-attempt]").forEach(b => b.onclick = () => { selectAttempt(Number(b.dataset.attempt)); });
+  $("resLegend").innerHTML = FA.legend();
+  renderCompare();
+  const rl = FC.reportLang(), base = "/results/" + encodeURIComponent(s.id) + "/";
+  const files = R.files || {};
+  $("dlPdf").hidden = !files.pdf; $("dlPdf").href = base + (rl === "tr" ? "report_tr.pdf" : "report.pdf"); $("dlPdf").textContent = t("res.pdf");
+  $("openReport").href = "/report/" + encodeURIComponent(s.id) + "?lang=" + rl; $("openReport").textContent = t("res.report");
+  $("dlCsv").hidden = !files.reps; $("dlCsv").href = base + "reps.csv";
+  $("toResearch").href = "/research?job=" + encodeURIComponent(s.id);
+  $("reportLangNote").hidden = FC.REPORT_LANGS.includes(FC.prefs.lang);
+  $("reportLangNote").textContent = t("res.reportEnglish");
+  if ($("moreBox").open && D && attempts.length) { if (!explorer || explorer.s !== s) explorer = new FA.Explorer($("explorer"), s, { attempt: selectedAttempt, onSelect: id => selectAttempt(id, true) }); else explorer.render(); }
+}
+function selectAttempt(id, fromExplorer) {
+  selectedAttempt = id;
+  if (explorer && !fromExplorer) explorer.select(id);
+  renderResults();
+  const b = $("resBeads").querySelector('[data-attempt="' + id + '"]'); if (b && !fromExplorer) b.focus();
+}
+function renderCompare() {
+  const s = status, D = s.result.details;
+  document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === compareView)));
+  if (!D || !D.attempts || !D.attempts.length) { $("cmpHead").textContent = t("compare.title"); $("cmpBody").innerHTML = '<p class="note">' + esc(t("res.noAttempts")) + "</p>"; $("cmpChanged").innerHTML = ""; $("cmpReplay").innerHTML = ""; return; }
+  const row = D.attempts.find(a => a.attempt_id === selectedAttempt) || D.attempts[0];
+  const base = D.attempts.find(a => a.attempt_id === D.reference_attempt);
+  $("cmpHead").textContent = t("compare.titleRep", { ref: FA.repLabel(row.number, row.attempt_id) });
+  $("cmpBody").innerHTML = FA.poseCompare(base, row, D.exercise, compareView);
+  $("cmpChanged").innerHTML = FA.changedList(D, row);
+  const info = FA.replayInfo(s, row, replayURL);
+  if (info.ok) {
+    $("cmpReplay").innerHTML = '<h3>' + esc(t("replay.title")) + '</h3><p class="help">' + esc(t(info.local ? "replay.localNote" : "replay.savedNote")) + (info.truncated ? " · " + esc(t("replay.truncated")) : "") + '</p><video id="repVideo" controls playsinline preload="metadata" style="width:100%;max-height:340px;background:#000;border-radius:14px"></video><div class="row"><button type="button" class="btn secondary" id="repPlay">' + esc(t("replay.play", { ref: FA.repLabel(row.number, row.attempt_id) })) + '</button><span class="help" id="repMsg" role="status"></span></div>';
+    FA.bindReplay($("repVideo"), $("repPlay"), $("repMsg"), info);
+  } else {
+    $("cmpReplay").innerHTML = '<p class="help">' + esc(t("replay." + info.reason)) + "</p>";
+  }
+}
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { compareView = b.dataset.view; renderCompare(); });
+$("moreBox").ontoggle = () => { if ($("moreBox").open) renderResults(); };
+$("newWorkout").onclick = () => { resetJob(); go("home"); render(); };
+
+// ------------------------------------------------------------------ voice coach (optional, off by default)
+$("voice").onchange = () => {
+  const ok = "speechSynthesis" in window;
+  if (!ok && $("voice").checked) { $("voiceNotice").textContent = t("voice.unsupported"); $("voice").checked = false; return; }
+  if (ok) { window.speechSynthesis.getVoices(); if (!$("voice").checked) window.speechSynthesis.cancel(); }
+  $("voiceNotice").textContent = "";
+};
+function speak(s) {
+  if (s.kind !== "live") return;
+  const fresh = (s.events || []).slice().reverse().filter(e => { const k = JSON.stringify(e); if (spoken.has(k)) return false; spoken.add(k); return true; });
+  if (!$("voice").checked || !("speechSynthesis" in window) || s.state !== "running") return;
+  // Only state changes are spoken, not every rep.
+  const e = fresh.filter(e => ["change", "partial_change", "baseline_unstable", "deviation", "partial_deviation", "unclear", "baseline_ready"].includes(e.kind)).pop();
+  if (!e) return;
+  try {
+    const L = FC.lang(), voices = window.speechSynthesis.getVoices();
+    const voice = L.voice.map(code => voices.find(v => v.lang && v.lang.toLowerCase().startsWith(code.toLowerCase()))).find(Boolean);
+    if (!voice) { $("voiceNotice").textContent = t("voice.noVoice"); return; }
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(FA.eventText(e, s.exercise)); u.voice = voice; u.lang = voice.lang;
+    window.speechSynthesis.speak(u);
+  } catch (err) { $("voiceNotice").textContent = t("voice.unavailable"); }
+}
+
+// ------------------------------------------------------------------ advanced settings & local profiles
+for (let i = 0; i <= 9; i++) $("cameraIndex").add(new Option(String(i), String(i)));
+$("advOpen").onclick = () => { renderAdv(); $("advDialog").showModal(); };
+document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-close]")) d.close(); }));
+function storeGroup() { try { localStorage.setItem("fc_profile", profileId); localStorage.setItem("fc_workout", workoutId); } catch (e) {} }
+function renderAdv() {
+  if (!profileData.profiles.some(p => p.id === profileId)) profileId = "guest";
+  $("profileSelect").replaceChildren(...profileData.profiles.map(p => new Option(p.id === "guest" ? t("adv.guest") : p.name, p.id)));
+  $("profileSelect").value = profileId;
+  const groups = profileData.workouts.filter(w => w.profile_id === profileId);
+  if (!groups.some(w => w.id === workoutId)) workoutId = "";
+  $("workoutSelect").replaceChildren(new Option(t("adv.standalone"), ""), ...groups.map(w => new Option(w.name + " · " + w.created.slice(0, 10), w.id)));
+  $("workoutSelect").value = workoutId; storeGroup();
+  ["profileSelect", "workoutSelect", "newProfile", "newWorkout2", "baseline", "persistence", "poseModel", "cameraIndex", "resolution"].forEach(id => $(id).disabled = busy());
+  const g = status && status.group;
+  $("groupStatus").textContent = g ? t("adv.current", { v: [g.profile_id === "guest" ? t("adv.guest") : g.profile_name, g.workout_name, g.set_number == null ? null : t("adv.set", { n: g.set_number }), (status.actual_resolution || []).join("×") || null].filter(Boolean).join(" · ") }) : "";
+}
+async function loadGroups(first) {
+  try {
+    const r = await fetch("/api/profiles"); if (!r.ok) throw new Error();
+    profileData = await r.json();
+    if (first && !busy()) {
+      const d = profileData.defaults || {};
+      if ([...$("cameraIndex").options].some(o => o.value === String(d.camera))) $("cameraIndex").value = String(d.camera);
+      if ([...$("poseModel").options].some(o => o.value === d.model)) $("poseModel").value = d.model;
+    }
+    renderAdv(); loadMilestone();
+  } catch (e) { $("groupStatus").textContent = t("adv.loadError"); }
+}
+$("profileSelect").onchange = () => { profileId = $("profileSelect").value; workoutId = ""; renderAdv(); loadMilestone(); };
+$("workoutSelect").onchange = () => { workoutId = $("workoutSelect").value; storeGroup(); };
+let nameType = null;
+function askName(type) { if (busy()) return; nameType = type; $("nameTitle").textContent = t(type === "profiles" ? "adv.newProfile" : "adv.newWorkout"); $("nameInput").value = ""; $("nameErr").hidden = true; $("nameDialog").showModal(); $("nameInput").focus(); }
+$("newProfile").onclick = () => askName("profiles");
+$("newWorkout2").onclick = () => askName("workouts");
+$("nameForm").onsubmit = async e => {
+  e.preventDefault();
+  const name = $("nameInput").value.trim(); if (!name) return;
+  try {
+    const r = await fetch("/api/" + nameType, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, profile_id: profileId }) });
+    const v = await r.json(); if (!r.ok) throw new Error(v.error || "");
+    if (nameType === "profiles") { profileId = v.id; workoutId = ""; } else workoutId = v.id;
+    $("nameDialog").close(); await loadGroups(false);
+  } catch (err) { $("nameErr").textContent = t("adv.createError") + (err.message ? " (" + err.message + ")" : ""); $("nameErr").hidden = false; }
+};
+
+// ------------------------------------------------------------------ milestone from real (non-demo) history
+async function loadMilestone() {
+  try {
+    const r = await fetch("/api/history", { cache: "no-store" }); if (!r.ok) throw new Error();
+    const d = await r.json();
+    const next = FP.achievements(d.sessions || [], profileId).find(a => !a.done);
+    $("milestone").textContent = next ? t("home.milestone", { goal: t("ach." + next.key + ".desc") }) : t("home.allDone");
+  } catch (e) { $("milestone").textContent = ""; }
+}
+
+// ------------------------------------------------------------------ render & boot
+let guideStep = 0;
+const guidePages = [["home.chooseExercise", "home.lead"], ["ready.placement", "ready.placementNote"], ["train.startingForm", "help.s4"], ["step.review", "help.s5"]];
+function renderGuide() { const [h, b] = guidePages[guideStep]; $("guideCount").textContent = (guideStep+1)+" / "+guidePages.length; $("guideHeading").textContent=t(h); $("guideText").textContent=t(b); $("guideBack").disabled=guideStep===0; $("guideNext").textContent=t(guideStep===guidePages.length-1?"common.close":"new.next"); }
+function finishGuide() { try { localStorage.setItem("fc_guide_seen", "1"); } catch(e) {} $("guideBanner").hidden=true; if($("guideDialog").open) $("guideDialog").close(); }
+function showGuideOnce() { try { $("guideBanner").hidden=localStorage.getItem("fc_guide_seen")==="1"; } catch(e) { $("guideBanner").hidden=false; } }
+function openGuide() { guideStep=0; renderGuide(); $("guideDialog").showModal(); }
+$("guideOpen").onclick=openGuide; $("guideSkip").onclick=finishGuide; $("guideDismiss").onclick=finishGuide;
+$("guideAgain").onclick=()=>{ $("helpDialog").close(); openGuide(); };
+$("guideBack").onclick=()=>{ if(guideStep>0){ guideStep--;renderGuide(); } };
+$("guideNext").onclick=()=>{ if(guideStep===guidePages.length-1) finishGuide(); else {guideStep++;renderGuide();} };
+function render() {
+  if($("guideDialog").open) renderGuide();
+  $("connectionTrain").hidden = !(busy() && pollFailed);
+  $("fullWorkout").textContent=t(document.fullscreenElement=== $("w-train")?"new.exitFullscreen":"new.fullscreen");
+  $("connectionNote").hidden = !(busy() && pollFailed) || (view === "workout" && phase() === "train");
+  if (document.fullscreenElement === $("w-train") && (view !== "workout" || phase() !== "train")) document.exitFullscreen().catch(()=>{});
+  $("main").classList.toggle("camera-wide", view === "workout" && ["ready", "train"].includes(phase()));
+  renderHome();
+  if (view === "workout") renderWorkout();
+}
+window.addEventListener("beforeunload", e => { if (busy() && status && status.kind === "live") { e.preventDefault(); e.returnValue = ""; } });
+FC.onChange(() => { render(); loadMilestone(); $("helpLegend").innerHTML = FA.legend(); if ($("advDialog").open) renderAdv(); });
+(async function boot() {
+  await FC.init("home");
+  $("helpLegend").innerHTML = FA.legend();
+  route(); loadGroups(true); loadMilestone();
+  if (!ss.get("fc_job")) showGuideOnce();
+  // Re-attach to a job started in this tab (e.g. after visiting Progress during analysis).
+  const saved = ss.get("fc_job");
+  if (saved) { try { const j = JSON.parse(saved); job = j.id; kind = j.kind; exercise = j.exercise; status = { state: "starting", kind: j.kind, exercise: j.exercise, events: [] }; timer = setInterval(poll, 350); poll(); } catch (e) { ss.set("fc_job", null); } }
+})();
+</script>
+</body>
+</html>

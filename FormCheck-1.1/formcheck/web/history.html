@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="light" data-accent="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FormCheck · Progress</title>
+<script>(function(){var d=document.documentElement,g=function(k){try{return localStorage.getItem(k)}catch(e){return null}};var m=g('fc_mode')||'light';if(m==='system')m=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';d.dataset.mode=m==='dark'?'dark':'light';var a=g('fc_accent');d.dataset.accent=['blue','orange','purple','red','teal','gold'].indexOf(a)>=0?a:'blue';if(g('fc_motion')==='reduce')d.dataset.motion='reduce';var l=g('fc_lang');if(['en','tr','de','es','fr','it','pt','pl'].indexOf(l)>=0)d.lang=l})()</script>
+<link rel="stylesheet" href="/static/fc-theme.css">
+<link rel="stylesheet" href="/static/fc.css">
+<style>
+.sess{display:flex;flex-direction:column;gap:10px;padding:16px 0;border-top:1px solid var(--line-2)}
+.sess:first-of-type{border-top:0}
+.sess .top{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.tag{display:inline-block;font-size:12.5px;font-weight:750;padding:3px 10px;border-radius:999px;background:var(--surface-2);color:var(--ink-2)}
+.tag.demo{background:var(--tint);color:var(--acc-ink)}
+.ach{display:flex;gap:14px;align-items:center;padding:12px;border-radius:16px;background:var(--surface-2)}
+.ach .num{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-weight:850;font-size:19px;flex-shrink:0;border:2px dashed var(--line);color:var(--ink-3)}
+.ach.done{background:var(--tint)}
+.ach.done .num{background:var(--acc);color:var(--on-acc);border:0;box-shadow:0 4px 12px color-mix(in srgb,var(--acc) 22%,transparent)}
+.ach .num{width:54px;height:58px;border-radius:14px;position:relative;transition:transform .2s ease,box-shadow .2s ease}
+.ach:hover .num{transform:translateY(-2px)}
+.ach .num svg{width:36px;height:36px}
+.ach .num .earned-dot{position:absolute;right:-4px;bottom:-4px;border-radius:50%;background:var(--sem-ok);color:var(--sem-ok-on);width:20px;height:20px;display:grid;place-items:center;font-size:13px;border:2px solid var(--surface)}
+.ach .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px}
+.ach .bar i{display:block;height:100%;background:var(--acc)}
+.links{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-weight:650}
+.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+</style>
+</head>
+<body>
+<header id="fcHeader"></header>
+<main id="main" class="page stack" tabindex="-1">
+  <div class="row" style="justify-content:space-between">
+    <div><h1 id="heading" style="font-size:36px;letter-spacing:-.02em" data-i18n="prog.title"></h1><p class="muted" data-i18n="prog.lead"></p></div>
+    <div class="seg" role="group" data-i18n-attr="aria-label:prog.filterLabel"><button type="button" data-set="real" data-i18n="prog.real"></button><button type="button" data-set="demo" data-i18n="prog.demo"></button></div>
+  </div>
+  <div class="grid g3" id="stats"></div>
+  <p class="help" id="statsNote"></p><p class="help" data-i18n="new.filteredStats"></p>
+  <section class="card stack tight"><h2 data-i18n="new.activity"></h2><p class="help" data-i18n="new.activityNote"></p><div id="activity" class="stack tight"></div><h3 data-i18n="new.quality"></h3><p class="help" data-i18n="new.qualityNote"></p><div id="quality" class="stack tight"></div></section>
+
+  <div class="split">
+    <section class="main card" aria-labelledby="recentHead">
+      <div class="row" style="justify-content:space-between"><h2 id="recentHead" data-i18n="prog.recent"></h2><button type="button" class="btn secondary" id="refresh" data-i18n="common.refresh"></button></div>
+      <details class="more" style="margin:12px 0"><summary data-i18n="prog.filters"></summary><div class="filters">
+        <div class="field"><label for="profileFilter" data-i18n="adv.profile"></label><select id="profileFilter"></select></div>
+        <div class="field"><label for="workoutFilter" data-i18n="adv.workout"></label><select id="workoutFilter"></select></div>
+        <div class="field"><label for="exFilter" data-i18n="prog.exercise"></label><select id="exFilter"></select></div>
+        <div class="field"><label for="srcFilter" data-i18n="prog.source"></label><select id="srcFilter"></select></div>
+        <div class="field"><label for="dateFrom" data-i18n="new.from"></label><input id="dateFrom" type="date"></div><div class="field"><label for="dateTo" data-i18n="new.to"></label><input id="dateTo" type="date"></div>
+      </div></details>
+      <div id="sessions" aria-live="polite"></div>
+    </section>
+    <aside class="side stack">
+      <section class="card stack tight" aria-labelledby="achHead"><h2 id="achHead" data-i18n="prog.achievements"></h2><p class="help" data-i18n="prog.achNote"></p><div class="stack tight" id="achList"></div></section>
+      <section class="card stack tight" aria-labelledby="cmpHead"><h2 id="cmpHead" data-i18n="prog.compare"></h2><p class="help" data-i18n="prog.compareHint"></p>
+        <div class="row"><button type="button" class="btn primary" id="compare" data-i18n="prog.compareGo"></button><button type="button" class="btn secondary" id="clear" data-i18n="prog.clear"></button><span class="muted" id="selCount" role="status"></span></div>
+        <div id="compareResult" aria-live="polite"></div></section>
+    </aside>
+  </div>
+  <p class="note" data-i18n="prog.storage"></p>
+  <p class="muted small" id="actionMsg" role="status"></p>
+</main>
+<footer class="fc-foot"><span data-i18n="foot.disclaimer"></span><span>Personalized Exercise Technique Consistency Analysis · ESOF433 · Group 10</span></footer>
+
+<dialog id="replayDialog" aria-labelledby="replayTitle">
+  <div class="dh"><h2 id="replayTitle" data-i18n="prog.replayTitle"></h2><button type="button" class="xbtn" data-close data-i18n-attr="aria-label:common.close">×</button></div>
+  <div class="db stack"><p class="help" data-i18n="replay.savedNote"></p><video id="archVideo" controls preload="metadata" playsinline style="width:100%;max-height:380px;background:#000;border-radius:14px"></video>
+    <div class="row"><label class="lbl" for="attemptSelect" data-i18n="an.selectMovement"></label><select id="attemptSelect"></select><button type="button" class="btn primary" id="playAttempt" data-i18n="prog.play"></button></div>
+    <p class="help" id="replayError" role="status"></p></div>
+</dialog>
+<dialog id="deleteDialog" aria-labelledby="delTitle">
+  <div class="dh"><h2 id="delTitle" data-i18n="prog.deleteTitle"></h2><button type="button" class="xbtn" data-close data-i18n-attr="aria-label:common.close">×</button></div>
+  <div class="db stack"><p data-i18n="prog.deleteText"></p><p class="muted small" id="delWhich"></p><div class="row"><button type="button" class="btn danger" id="delGo" data-i18n="common.delete"></button><button type="button" class="btn secondary" data-close data-i18n="common.cancel"></button></div></div>
+</dialog>
+
+<script src="/static/fc-core.js"></script>
+<script src="/static/fc-analysis.js"></script>
+<script src="/static/fc-progress.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), t = (k, v) => FC.t(k, v), esc = FC.esc;
+let sessions = [], loading = true, failed = false, set = "real", selection = [], comparison = null, compareError = "", beadCache = {};
+let knownProfiles = [];
+let initialProfile = "guest"; try { initialProfile = localStorage.getItem("fc_profile") || "guest"; } catch(e) {}
+let deleting = null, archiveAttempts = [], stopAt = null, replayToken = 0;
+
+function dateText(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return isNaN(d) ? iso.replace("T", " ") : d.toLocaleString(FC.lang().locale, { dateStyle: "medium", timeStyle: "short" });
+}
+const profName = g => !g || g.profile_id === "guest" || !g.profile_name || g.profile_name === "Guest" ? t("adv.guest") : g.profile_name;
+function visible() {
+  return sessions.filter(r => (set === "demo" ? r.mode === "demo" : FP.isReal(r)) &&
+    ($("profileFilter").value === "all" || (r.group?.profile_id || "guest") === $("profileFilter").value) &&
+    ($("workoutFilter").value === "all" || (r.group?.workout_id || "standalone") === $("workoutFilter").value) &&
+    ($("exFilter").value === "all" || r.exercise === $("exFilter").value) &&
+    ($("srcFilter").value === "all" || r.mode === $("srcFilter").value) &&
+    (!$("dateFrom").value || String(r.created||"").slice(0,10) >= $("dateFrom").value) &&
+    (!$("dateTo").value || String(r.created||"").slice(0,10) <= $("dateTo").value));
+}
+function renderFilters() {
+  const keep = id => $(id).value;
+  const pv = keep("profileFilter") || initialProfile, wv = keep("workoutFilter"), ev = keep("exFilter"), sv = keep("srcFilter");
+  const groups = new Map([["guest", t("adv.guest")], ...knownProfiles.map(p=>[p.id,p.id==="guest"?t("adv.guest"):p.name]), ...sessions.map(r => [r.group?.profile_id || "guest", profName(r.group)])]);
+  $("profileFilter").replaceChildren(new Option(t("prog.allProfiles"), "all"), ...[...groups].map(([id, n]) => new Option(n, id)));
+  const wk = new Map(sessions.filter(r => !pv || pv === "all" || (r.group?.profile_id || "guest") === pv).map(r => [r.group?.workout_id || "standalone", r.group?.workout_name || t("adv.standalone")]));
+  $("workoutFilter").replaceChildren(new Option(t("prog.allWorkouts"), "all"), ...[...wk].map(([id, n]) => new Option(n, id)));
+  $("exFilter").replaceChildren(new Option(t("prog.allExercises"), "all"), new Option(t("ex.squat"), "squat"), new Option(t("ex.curl"), "curl"));
+  const srcs = set === "demo" ? ["demo"] : ["live", "upload"];
+  $("srcFilter").replaceChildren(new Option(t("prog.allSources"), "all"), ...srcs.map(s => new Option(t("src." + s), s)));
+  for (const [id, v] of [["profileFilter", pv], ["workoutFilter", wv], ["exFilter", ev], ["srcFilter", sv]]) $(id).value = [...$(id).options].some(o => o.value === v) ? v : (id === "profileFilter" ? "guest" : "all");
+}
+function renderStats() {
+  const rows = visible();
+  const st = FP.stats(rows, set === "demo");
+  const v = x => x == null ? "—" : FC.fmt(x, 0);
+  $("stats").innerHTML = [[v(st.sets), t("prog.statSets")], [v(st.reps), t("prog.statReps")], [v(st.comparable), t("prog.statComparable")]]
+    .map(([a, b]) => '<div class="tile"><b>' + esc(a) + "</b><span>" + esc(b) + "</span></div>").join("");
+  $("statsNote").textContent = t(set === "demo" ? "prog.demoNote" : st.sets == null ? "prog.emptyReal" : "prog.realNote");
+}
+function renderActivity(rows) {
+  const days = new Map();
+  for (const r of rows.filter(r => !r.interrupted && Number(r.counted)>0)) { const d=String(r.created||"").slice(0,10); if(!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue; days.set(d,(days.get(d)||0)+1); }
+  const values=[...days].sort((a,b)=>a[0].localeCompare(b[0])).slice(-14); const max=Math.max(1,...values.map(x=>x[1]));
+  $("activity").innerHTML=values.length?values.map(([d,n])=>`<div class="row small"><span style="min-width:100px">${esc(d)}</span><div style="flex:1;background:var(--surface-2);border-radius:5px;height:12px"><div style="width:${n/max*100}%;height:100%;background:var(--acc);border-radius:5px"></div></div><b>${esc(FC.fmt(n,0))}</b></div>`).join(""):esc(t("new.noActivity"));
+  const quality=rows.filter(r=>!r.interrupted && Number(r.counted)>0 && Number.isFinite(r.valid_frame_ratio) && r.valid_frame_ratio>=0 && r.valid_frame_ratio<=1).sort((a,b)=>String(a.created).localeCompare(String(b.created))).slice(-10);
+  $("quality").innerHTML=quality.length?quality.map(r=>`<div class="row small"><span style="min-width:100px">${esc(String(r.created||"").slice(0,10))} · ${esc(FA.exName(r.exercise))}</span><div style="flex:1;min-width:50px;background:var(--surface-2);border-radius:5px;height:12px"><div style="width:${r.valid_frame_ratio*100}%;height:100%;background:var(--acc);border-radius:5px"></div></div><b>${esc(FC.pct(r.valid_frame_ratio))}</b></div>`).join(""):esc(t("new.noActivity"));
+}
+function badgeArt(key,done) {
+  const paths={first:'<path d="M12 5v14M6 12h12M8 8l8 8M16 8l-8 8"/>',both:'<path d="M7 5v14m10-14v14M4 8v8m16-8v8M7 12h10"/>',clear:'<rect x="5" y="7" width="14" height="11" rx="2"/><circle cx="12" cy="12.5" r="3"/><path d="M9 7l1-2h4l1 2"/>',routine:'<rect x="5" y="6" width="14" height="14" rx="2"/><path d="M5 10h14M9 4v4M15 4v4m-6 7 2 2 4-4"/>'};
+  return '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 1.5 29 8.5v15L16 30.5 3 23.5v-15Z"/><g transform="translate(4 4)">'+(paths[key]||paths.first)+'</g></svg>'+(done?'<span class="earned-dot">✓</span>':'');
+}
+function renderAchievements() {
+  const profile = $("profileFilter").value;
+  if (profile === "all" || set === "demo") { $("achList").textContent = t("new.selectProfile"); return; }
+  $("achList").innerHTML = FP.achievements(sessions, profile).map((a, i) =>
+    '<div class="ach' + (a.done ? " done" : "") + '"><span class="num" aria-hidden="true">' + badgeArt(a.key,a.done) + '</span><div style="flex:1;min-width:0"><b>' + esc(t("ach." + a.key + ".title")) + '</b><br><span class="small muted">' + esc(t("ach." + a.key + ".desc")) +
+    '</span><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + a.need + '" aria-valuenow="' + a.have + '" aria-label="' + esc(t("ach." + a.key + ".title")) + '"><i style="width:' + (100 * a.have / a.need) + '%"></i></div><span class="small">' +
+    esc(a.done ? t("prog.unlocked") : a.unknown ? t("prog.achUnknown") : t("prog.progress", { have: a.have, need: a.need })) + "</span></div></div>").join("");
+}
+function sessionCard(r) {
+  const C = r.consistency, base = "/archive/" + encodeURIComponent(r.id) + "/", key = FP.statusKey(r), rl = FC.reportLang();
+  const facts = [[r.counted ?? "—", t("prog.f.reps")], [C && C.assessed ? C.consistent + "/" + C.assessed : "—", t("prog.f.consistent")], [r.left_out ?? "—", t("prog.f.notCounted")]];
+  const pick = '<label class="switch small"><input type="checkbox" data-pick="' + esc(r.id) + '"' + (selection.includes(r.id) ? " checked" : selection.length >= 2 ? " disabled" : "") + "><span>" + esc(t("prog.pick")) + "</span></label>";
+  return '<article class="sess" aria-label="' + esc(FA.exName(r.exercise) + " · " + dateText(r.created)) + '"><div class="top"><h3 style="font-size:18px">' + esc(FA.exName(r.exercise)) + '</h3><span class="tag' + (r.mode === "demo" ? " demo" : "") + '">' + esc(t("src." + r.mode)) + '</span><span class="muted small">' + esc(dateText(r.created)) + '</span><span class="muted small" style="margin-left:auto">' + esc([profName(r.group), r.group?.workout_name, r.group?.set_number ? t("adv.set", { n: r.group.set_number }) : null].filter(Boolean).join(" · ")) + "</span></div>" +
+    "<p><b>" + esc(t("prog.s." + key)) + '</b> <span class="muted">' + esc(t("prog.s." + key + ".hint")) + "</span></p>" +
+    '<ul class="beads mini" data-beads="' + esc(r.id) + '" aria-label="' + esc(t("res.strip")) + '">' + beadHtml(r.id) + "</ul>" +
+    '<div class="row small" style="gap:6px 18px">' + facts.map(([v, k]) => "<span><b>" + esc(v) + "</b> " + esc(k) + "</span>").join("") + "</div>" +
+    '<div class="links small"><a href="/research?session=' + encodeURIComponent(r.id) + '">' + esc(t("prog.open")) + '</a><a href="' + base + (rl === "tr" && r.has_tr ? "report_tr.html" : "report.html") + '" target="_blank" rel="noopener">' + esc(t("res.report")) + "</a>" +
+    (r.has_pdf ? '<a href="' + base + (rl === "tr" && r.has_pdf_tr ? "report_tr.pdf" : "report.pdf") + '" download>PDF</a>' : "") +
+    (r.has_replay ? '<button type="button" class="linkbtn" data-replay="' + esc(r.id) + '">' + esc(t("prog.watch")) + "</button>" : "") + pick +
+    '<button type="button" class="linkbtn" style="color:var(--sem-bad)" data-delete="' + esc(r.id) + '">' + esc(t("prog.delete")) + "</button></div></article>";
+}
+function render() {
+  document.querySelectorAll("[data-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.set === set)));
+  renderFilters(); renderStats(); renderAchievements(); renderComparison();
+  if (loading || failed) { $("sessions").innerHTML = '<p class="note">' + esc(t(loading ? "common.loading" : "prog.loadError")) + "</p>"; return; }
+  const rows = visible();
+  renderActivity(rows);
+  $("sessions").innerHTML = rows.length ? rows.map(sessionCard).join("") : '<div class="stack tight" style="padding:12px 0"><p><b>' + esc(t(set === "demo" ? "prog.noDemo" : "prog.noReal")) + '</b></p><p class="muted">' + esc(t(set === "demo" ? "prog.noDemoHint" : "prog.noRealHint")) + '</p><a class="btn primary" href="/#home" style="align-self:flex-start">' + esc(t("prog.start")) + "</a></div>";
+  document.querySelectorAll("[data-pick]").forEach(c => c.onchange = () => { if (c.checked && selection.length < 2) selection.push(c.dataset.pick); else selection = selection.filter(id => id !== c.dataset.pick); comparison = null; compareError = ""; render(); });
+  document.querySelectorAll("[data-delete]").forEach(b => b.onclick = () => askDelete(b.dataset.delete));
+  document.querySelectorAll("[data-replay]").forEach(b => b.onclick = () => openReplay(b.dataset.replay));
+  loadBeads(rows.slice(0, 12));
+}
+// Bead strips come from each session's measured details (lazy, first 12 visible sessions).
+function beadHtml(id) { return (beadCache[id] || []).map(a => FA.bead(FA.attemptKind(a), FA.repLabel(a.number, a.attempt_id))).join(""); }
+async function loadBeads(rows) {
+  for (const r of rows) {
+    if (beadCache[r.id] !== undefined || !r.has_details) continue;
+    beadCache[r.id] = [];
+    try {
+      const res = await fetch("/archive/" + encodeURIComponent(r.id) + "/details.json"); if (!res.ok) throw new Error();
+      const D = await res.json();
+      beadCache[r.id] = D.attempts || [];
+      const el = document.querySelector('[data-beads="' + CSS.escape(r.id) + '"]'); if (el) el.innerHTML = beadHtml(r.id);
+    } catch (e) { delete beadCache[r.id]; }
+  }
+}
+function renderComparison() {
+  $("compare").disabled = selection.length !== 2;
+  $("selCount").textContent = t("prog.selected", { n: selection.length });
+  const root = $("compareResult");
+  if (compareError) { root.innerHTML = '<p class="note bad">' + esc(compareError) + "</p>"; return; }
+  if (!comparison) { root.innerHTML = ""; return; }
+  const a = comparison.left, b = comparison.right, cons = r => r.consistency && r.consistency.assessed ? r.consistency.consistent + "/" + r.consistency.assessed : "—";
+  const rows = [[t("prog.source"), t("src." + a.mode), t("src." + b.mode)], [t("prog.c.decision"), t("prog.s." + FP.statusKey(a)), t("prog.s." + FP.statusKey(b))], [t("prog.f.reps"), a.counted, b.counted], [t("prog.f.notCounted"), a.left_out, b.left_out],
+    [t("prog.c.first"), a.change_attempt, b.change_attempt], [t("prog.c.confirm"), a.confirmation_attempt, b.confirmation_attempt], [t("prog.f.consistent"), cons(a), cons(b)], [t("prog.c.baseline"), a.baseline_size, b.baseline_size], [t("prog.c.version"), a.version, b.version]];
+  const lab = { mode: t("prog.d.mode"), baseline_size: t("prog.c.baseline"), version: t("prog.c.version"), model: t("an.q.model"), counted: t("prog.d.length"), persistence: t("adv.persistence") };
+  root.innerHTML = '<div class="table"><table><thead><tr><th>' + esc(t("an.metric")) + "</th><th>" + esc(dateText(a.created)) + "</th><th>" + esc(dateText(b.created)) + "</th></tr></thead><tbody>" + rows.map(r => "<tr>" + r.map(v => "<td>" + esc(v ?? "—") + "</td>").join("") + "</tr>").join("") + '</tbody></table></div><p class="help">' + esc(t("prog.compareNote")) + "</p>" +
+    (comparison.differences.length ? '<p class="help">' + esc(t("prog.different", { list: comparison.differences.map(k => lab[k] || k).join(", ") })) + "</p>" : "") +
+    ((comparison.unknown || []).length ? '<p class="help">' + esc(t("prog.unknown", { list: comparison.unknown.map(k => lab[k] || k).join(", ") })) + "</p>" : "");
+}
+$("compare").onclick = async () => {
+  const ids = selection.slice();
+  try { const r = await fetch("/api/compare?" + new URLSearchParams({ left: ids[0], right: ids[1] })); if (!r.ok) throw new Error(); const d = await r.json(); if (ids.join() !== selection.join()) return; comparison = d; compareError = ""; }
+  catch (e) { if (ids.join() !== selection.join()) return; comparison = null; compareError = t("prog.compareError"); }
+  renderComparison();
+};
+$("clear").onclick = () => { selection = []; comparison = null; compareError = ""; render(); };
+async function load() {
+  loading = true; failed = false; render();
+  try { const r = await fetch("/api/history", { cache: "no-store" }); if (!r.ok) throw new Error(); sessions = (await r.json()).sessions || []; selection = selection.filter(id => sessions.some(s => s.id === id)); comparison = null; compareError = ""; }
+  catch (e) { failed = true; } finally { loading = false; render(); }
+}
+function askDelete(id) { deleting = id; const r = sessions.find(s => s.id === id); $("delWhich").textContent = r ? FA.exName(r.exercise) + " · " + dateText(r.created) + " · " + t("src." + r.mode) : id; $("deleteDialog").showModal(); }
+$("delGo").onclick = async () => {
+  const id = deleting; $("deleteDialog").close();
+  try { const r = await fetch("/api/history/" + encodeURIComponent(id) + "/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: id }) }); if (!r.ok) throw new Error();
+    delete beadCache[id]; $("actionMsg").textContent = t("prog.deleted"); FC.toast(t("prog.deleted")); await load(); }
+  catch (e) { $("actionMsg").textContent = t("prog.deleteError"); }
+};
+async function openReplay(id) {
+  const token = ++replayToken; archiveAttempts = []; stopAt = null;
+  $("playAttempt").disabled = true; $("attemptSelect").innerHTML = ""; $("replayError").textContent = "";
+  $("archVideo").src = "/archive/" + encodeURIComponent(id) + "/replay.webm"; $("replayDialog").showModal();
+  try { const r = await fetch("/archive/" + encodeURIComponent(id) + "/details.json"); if (!r.ok) throw new Error(); const D = await r.json(); if (token !== replayToken) return;
+    archiveAttempts = D.attempts.filter(a => Array.isArray(a.replay_interval) && a.replay_interval.length === 2);
+    $("attemptSelect").innerHTML = archiveAttempts.map(a => '<option value="' + a.attempt_id + '">' + esc(FA.repLabel(a.number, a.attempt_id) + " · " + FC.fmt(a.t_start, 1) + "–" + FC.fmt(a.t_end, 1) + " " + t("unit.s")) + "</option>").join("");
+    $("playAttempt").disabled = !archiveAttempts.length;
+  } catch (e) { if (token === replayToken) $("replayError").textContent = t("prog.noTimes"); }
+}
+$("playAttempt").onclick = async () => { const a = archiveAttempts.find(a => a.attempt_id === Number($("attemptSelect").value)); if (!a) return; try { $("archVideo").currentTime = a.replay_interval[0]; stopAt = a.replay_interval[1]; await $("archVideo").play(); } catch (e) { $("replayError").textContent = t("replay.notReady"); } };
+$("archVideo").ontimeupdate = () => { if (stopAt !== null && $("archVideo").currentTime >= stopAt) { $("archVideo").pause(); stopAt = null; } };
+$("archVideo").onerror = () => { $("replayError").textContent = t("replay.codec"); };
+$("replayDialog").addEventListener("close", () => { replayToken++; $("archVideo").pause(); $("archVideo").removeAttribute("src"); $("archVideo").load(); stopAt = null; });
+document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-close]")) d.close(); }));
+document.querySelectorAll("[data-set]").forEach(b => b.onclick = () => { set = b.dataset.set; selection = []; comparison = null; compareError = ""; render(); });
+["profileFilter", "workoutFilter", "exFilter", "srcFilter", "dateFrom", "dateTo"].forEach(id => $(id).onchange = () => { selection = []; comparison = null; render(); });
+$("refresh").onclick = load;
+FC.onChange(() => { render(); FA.bindSpeed($("archVideo")); });
+(async () => { await FC.init("progress"); FA.bindSpeed($("archVideo")); try { const r=await fetch("/api/profiles"); if(r.ok) knownProfiles=(await r.json()).profiles||[]; } catch(e) {} load(); })();
+</script>
+</body>
+</html>

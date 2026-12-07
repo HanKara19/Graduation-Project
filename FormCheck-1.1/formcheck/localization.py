@@ -1,0 +1,5 @@
+"""Turkish user-facing report labels; CSV/JSON identifiers remain stable."""
+METRIC_TR = {'depth_knee_min':'Minimum diz açısı (squat derinliği)','knee_rom':'Diz hareket aralığı','hip_min':'Minimum kalça açısı','trunk_lean_max':'Maksimum gövde eğimi','duration_s':'Hareket süresi','knee_top':'Üst konumda diz açısı','peak_flexion':'Minimum dirsek açısı','elbow_rom':'Dirsek hareket aralığı','extension':'Maksimum dirsek açısı','upper_arm_drift_max':'Gövdeye göre üst kol açısı','trunk_swing':'Gövde sallanması','pattern_rmse_deg':'Hareket eğrisi RMSE'}
+RULE_TR = {'squat_depth':'Derinlik','squat_lean':'Gövde eğimi','squat_stand':'Dizin açılması','curl_top':'Tepe fleksiyonu','curl_extend':'Kolun açılması','curl_drift':'Üst kol açısı','curl_swing':'Gövde sallanması'}
+ROLE_TR = {'baseline':'Referans','compared':'Karşılaştırıldı','uncertain':'Belirsiz','partial':'Eksik hareket','left_out':'Dışarıda'}
+STATUS_TR = {'counted':'Tamamlandı','incomplete':'Eksik','interrupted':'Kesildi','too_fast':'Çok hızlı','too_slow':'Çok yavaş','unfinished':'Yarım kaldı'}
