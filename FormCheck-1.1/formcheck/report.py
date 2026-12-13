@@ -24,15 +24,52 @@ from .analysis import SessionAnalysis, metric_reliable  # noqa: E402
 from .exercises import ExerciseSpec  # noqa: E402
 from .reps import RepRecord  # noqa: E402
 
-INK = "#191919"
-INK2 = "#666666"
-GRID = "#e7e7e7"
-AXIS = "#c2c2c2"
-BAND = "#eef3fb"
-C_BASE = "#666666"
-C_OK = "#257de0"
-C_DEV = "#f18a59"
-C_CHANGE = "#dc3c3d"
+# FormCheck Light Mode tokens (see tools/theme_tokens.py); semantic colours match the beads in the app.
+INK = "#111827"
+INK2 = "#586170"
+GRID = "#ECEEF2"
+AXIS = "#C3C8D1"
+BAND = "#EBEEFC"
+ACCENT = "#3459E6"
+C_BASE = "#53627E"
+C_OK = "#1B7A4B"
+C_DEV = "#B86E00"
+C_CHANGE = "#B42323"
+
+ACADEMIC_TITLE = "Personalized Exercise Technique Consistency Analysis"
+
+# Shared stylesheet of the HTML reports (English and Turkish). Printable: light only, no external resources.
+REPORT_CSS = f"""
+:root{{--ink:{INK};--ink-2:{INK2};--line:#DFE3EA;--line-2:{GRID};--bg:#F8F9FE;--surface:#fff;--acc:{ACCENT};--tint:{BAND};
+--base:{C_BASE};--ok:{C_OK};--warn:{C_DEV};--bad:{C_CHANGE}}}
+*{{box-sizing:border-box}}
+body{{font:15px/1.5 Inter,"Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);margin:0}}
+.wrap{{max-width:1080px;margin:0 auto;padding:0 20px 40px}}
+.brand{{display:flex;align-items:center;gap:12px;padding:18px 20px;max-width:1080px;margin:0 auto}}
+.brand .logo{{width:34px;height:34px;border-radius:10px;background:var(--acc);color:#fff;font-weight:800;display:grid;place-items:center;font-size:18px}}
+.brand b{{font-size:18px}} .brand small{{display:block;color:var(--ink-2);font-size:12px}}
+.brand .lang{{margin-left:auto;font-weight:600;color:var(--acc);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 14px;background:var(--surface)}}
+h1{{font-size:26px;line-height:1.2;margin:8px 0 6px;letter-spacing:-.01em}} h2{{font-size:17px;margin:30px 0 10px}}
+.meta{{color:var(--ink-2);font-size:12.5px}}
+.card{{border:1px solid var(--line);border-left:5px solid var(--status,var(--acc));background:var(--surface);border-radius:16px;padding:16px 20px;margin:18px 0;line-height:1.5}}
+.stats{{display:flex;flex-wrap:wrap;gap:12px 28px;margin:10px 0 0;color:var(--ink-2);font-size:13px}} .stats div b{{font-size:26px;display:block;color:var(--ink)}}
+img{{max-width:100%;border:1px solid var(--line);border-radius:12px;background:#fff}}
+.table{{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}}
+table{{border-collapse:collapse;font-size:12.5px;width:100%;background:var(--surface)}}
+th{{background:var(--tint);color:var(--ink);font-weight:700}} th,td{{border-bottom:1px solid var(--line-2);padding:7px 8px;text-align:right;vertical-align:top}}
+th:first-child,td:first-child,td:nth-child(2),th:nth-child(2){{text-align:left}} td.notes{{text-align:left;color:var(--ink-2);max-width:320px}}
+tr.change td:first-child{{box-shadow:inset 4px 0 0 var(--bad)}} tr.dev td:first-child{{box-shadow:inset 4px 0 0 var(--warn)}}
+tr.out td{{color:var(--ink-2)}} .disc{{color:var(--ink-2);font-size:12px;margin:28px 0}}
+a{{color:var(--acc)}}
+@media print{{body{{background:#fff}} .brand .lang{{display:none}} .card,.table,img{{break-inside:avoid}}}}
+"""
+
+
+def _brand(other_href: str, other_label: str, lang: str) -> str:
+    """FormCheck header of the HTML reports: product name, academic title, link to the other language."""
+    sub = "Kişiselleştirilmiş egzersiz tekniği tutarlılık analizi" if lang == "tr" else ACADEMIC_TITLE
+    return (f"<header class='brand'><span class='logo' aria-hidden='true'>F</span><span><b>FormCheck</b><small>{html.escape(sub)}</small></span>"
+            f"<a class='lang' href='{other_href}' hreflang='{'en' if lang == 'tr' else 'tr'}'>{html.escape(other_label)}</a></header>")
 
 DISCLAIMER = ("Educational prototype. Values are 2-D camera estimates; a change in a measurement does not "
               "prove fatigue, pain or injury risk, and this is not medical advice.")
@@ -71,7 +108,7 @@ def trend_figure(spec: ExerciseSpec, reps: Sequence[RepRecord], analysis: Sessio
                 ax.axhline(hi, color=C_DEV, linestyle=(0, (2, 3)), linewidth=1)
             if m.direction != "higher_worse":
                 ax.axhline(lo, color=C_DEV, linestyle=(0, (2, 3)), linewidth=1)
-            ax.axhline(b.median, color=C_OK, linewidth=1, linestyle=(0, (4, 3)), zorder=1)
+            ax.axhline(b.median, color=C_BASE, linewidth=1, linestyle=(0, (4, 3)), zorder=1)
         for attempt, (r, y) in enumerate(zip(counted, ys), 1):
             if not math.isfinite(y):
                 continue
@@ -79,6 +116,8 @@ def trend_figure(spec: ExerciseSpec, reps: Sequence[RepRecord], analysis: Sessio
             flagged = v is not None and any(d.metric == key for d in v.deviations)
             if v is not None and v.role == "baseline":
                 ax.scatter(attempt, y, marker="s", s=46, color=C_BASE, zorder=3, edgecolor="white", linewidth=1.5)
+            elif v is not None and v.role == "warmup":
+                ax.scatter(attempt, y, marker="s", s=46, facecolor="white", edgecolor="#8a8f98", zorder=3, linewidth=1.5)
             elif v is not None and v.role == "uncertain":
                 ax.scatter(attempt, y, marker="o", s=46, facecolor="white", edgecolor=C_BASE, zorder=3)
             elif flagged and any(k == key for k, _ in v.confirmed_signatures):
@@ -112,6 +151,9 @@ def trend_figure(spec: ExerciseSpec, reps: Sequence[RepRecord], analysis: Sessio
                label="belirsiz takip" if tr else "unclear tracking"),
         Line2D([], [], marker="x", linestyle="", color=C_DEV, label="eksik" if tr else "incomplete"),
     ]
+    if analysis.warmup_reps:
+        handles.append(Line2D([], [], marker="s", linestyle="", markerfacecolor="white", markeredgecolor="#8a8f98",
+                              label="ısınma" if tr else "warm-up rep"))
     fig.legend(handles=handles, loc="upper center", ncol=3, frameon=False, fontsize=8.5,
                bbox_to_anchor=(0.5, 0.995 if not title else 0.955))
     if title:
@@ -139,7 +181,7 @@ def angle_figure(spec: ExerciseSpec, times: Sequence[float], angles: Sequence[fl
     ax.axhline(th.count, color=AXIS, linewidth=1, linestyle=(0, (4, 3)))
     ax.text(times[0] if times else 0, th.count, (f" sayım eşiği {th.count:.0f}°" if tr else f" count threshold {th.count:.0f}°"), va="bottom",
             fontsize=8, color=INK2)
-    ax.set_ylabel(("Diz açısı" if spec.name == "squat" else "Dirsek açısı") + " (°)" if tr else f"{spec.primary_label} (°)", color=INK2, fontsize=9)
+    ax.set_ylabel(("Diz açısı" if spec.primary_angle == "knee_angle" else "Dirsek açısı") + " (°)" if tr else f"{spec.primary_label} (°)", color=INK2, fontsize=9)
     ax.set_xlabel("Zaman (s)" if tr else "Time (s)", color=INK2, fontsize=9)
     if title:
         ax.set_title(title, loc="left", fontsize=11, color=INK, pad=14)
@@ -293,7 +335,9 @@ def perf_lines(meta: Dict, lang: str = "en") -> List[Tuple[str, str]]:
 
 def _html(spec, reps, analysis: SessionAnalysis, meta, trend_b64, angle_b64, detail_data) -> str:
     esc = html.escape
-    status_colour = {"ok": C_OK, "no_baseline": C_DEV, "uncertain": C_DEV, "no_reps": C_CHANGE}.get(analysis.status, INK2)
+    # card accent follows the verdict, like the result card in the app
+    status_colour = (C_CHANGE if analysis.change_attempt is not None else C_DEV if analysis.possible_change_attempt is not None else
+                     {"ok": C_OK, "no_baseline": C_DEV, "uncertain": C_DEV, "no_reps": C_CHANGE}.get(analysis.status, INK2))
     rows_html = []
     metric_keys = [m.key for m in spec.metrics]
     head = "".join(f"<th>{esc(spec.metric(k).label)}</th>" for k in metric_keys)
@@ -331,8 +375,8 @@ def _html(spec, reps, analysis: SessionAnalysis, meta, trend_b64, angle_b64, det
     if angle_b64:
         imgs += f"<h2>{esc(spec.primary_label)} over time</h2><img src='data:image/png;base64,{angle_b64}'>"
     score = detail_data["insights"]["consistency"]
-    perf_html = ("<h2>Recording and processing</h2><table>" + "".join(
-        f"<tr><td style='text-align:left'>{esc(k)}</td><td>{esc(v)}</td></tr>" for k, v in perf_lines(meta)) + "</table>")
+    perf_html = ("<h2>Recording and processing</h2><div class='table'><table>" + "".join(
+        f"<tr><td style='text-align:left'>{esc(k)}</td><td>{esc(v)}</td></tr>" for k, v in perf_lines(meta)) + "</table></div>")
     insight_html = perf_html + (f"<h2>Movements after the baseline</h2><p><b>Consistent movements: {score['consistent']}/{score['assessed']}</b> · "
                     f"Deviating movements: {score['deviating']} · Uncertain movements: {score['uncertain']} · "
                     f"Not counted: {score['not_counted']}</p><p>These counts compare each movement with your own baseline. "
@@ -346,33 +390,23 @@ def _html(spec, reps, analysis: SessionAnalysis, meta, trend_b64, angle_b64, det
         p = analysis.pattern_model
         insight_html += (f"<p>Experimental pattern RMSE threshold: {p['median']+p['tolerance']:.2f}°</p>" if p else "<p>Pattern detector unavailable: insufficient reference curves.</p>")
     return f"""<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>
-<title>{esc(spec.display_name)} - technique consistency report</title>
-<style>
-body{{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:{INK};max-width:1000px;margin:32px auto;padding:0 20px;}}
-h1{{font-size:24px;margin:0 0 4px}} h2{{font-size:16px;margin:28px 0 8px}}
-.meta{{color:{INK2};font-size:13px}}
-.card{{border-left:4px solid {status_colour};background:#f7f7f7;padding:14px 18px;margin:18px 0;font-size:15px;line-height:1.45}}
-.stats{{display:flex;gap:28px;margin:8px 0 0}} .stats div b{{font-size:26px;display:block}}
-img{{max-width:100%;border:1px solid {GRID};border-radius:6px}}
-table{{border-collapse:collapse;font-size:12.5px;width:100%}} th,td{{border-bottom:1px solid {GRID};padding:6px 6px;text-align:right}}
-th:first-child,td:first-child,td:nth-child(2),th:nth-child(2){{text-align:left}} td.notes{{text-align:left;color:{INK2};max-width:320px}}
-tr.change td:first-child{{border-left:4px solid {C_CHANGE}}} tr.dev td:first-child{{border-left:4px solid {C_DEV}}}
-tr.out td{{color:{INK2}}} .disc{{color:{INK2};font-size:12px;margin:28px 0}}
-</style></head><body>
-<a href="report_tr.html">Türkçe</a><h1>{esc(spec.display_name)} — technique consistency report</h1>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>{esc(spec.display_name)} - technique consistency report · FormCheck</title>
+<style>{REPORT_CSS}.card{{--status:{status_colour}}}</style></head><body>
+{_brand('report_tr.html', 'Türkçe', 'en')}<main class='wrap'><h1>{esc(spec.display_name)} — technique consistency report</h1>
 <div class='meta'>{meta_html}</div>
-{"<p><b>Interrupted camera recording — partial results only.</b></p>" if meta.get('interrupted') else ''}
 <div class='card'>{esc(analysis.message)}
 <div class='stats'><div><b>{analysis.counted_reps}</b>reps counted</div>
 <div><b>{analysis.left_out}</b>movements left out</div>
 <div><b>{esc(movement_ref(analysis.change_rep, analysis.change_attempt)) if analysis.change_attempt else '–'}</b>first change</div>
 <div><b>{esc(movement_ref(analysis.confirmation_rep, analysis.confirmation_attempt)) if analysis.confirmation_attempt else '–'}</b>confirmed at</div>
-<div><b>{', '.join(map(str, analysis.baseline_reps)) or '–'}</b>baseline reps</div></div></div>
+<div><b>{', '.join(map(str, analysis.baseline_reps)) or '–'}</b>baseline reps</div>
+<div><b>{', '.join(map(str, analysis.warmup_reps)) or '–'}</b>warm-up reps</div></div></div>
 {insight_html}
 {imgs}
 <h2>Per-repetition measurements</h2>
-<table><tr><th>Movement</th><th>Counted rep</th><th>Role</th>{head}<th>Notes</th></tr>{''.join(rows_html)}</table>
-<p class='disc'>{esc(DISCLAIMER)}</p>
+<div class='table'><table><tr><th>Movement</th><th>Counted rep</th><th>Role</th>{head}<th>Notes</th></tr>{''.join(rows_html)}</table></div>
+<p class='disc'>{esc(DISCLAIMER)}</p></main>
 </body></html>"""
 
 
@@ -380,7 +414,7 @@ def _html_tr(spec, analysis, D, trend, angle, meta):
     E = lambda v: html.escape(str(v))
     def num(v):
         return '—' if v is None else E(v).replace('.', ',')
-    title = ('Vücut ağırlığıyla squat' if spec.name=='squat' else 'Biceps curl') + ' — Teknik tutarlılık raporu'
+    title = {'squat': 'Vücut ağırlığıyla squat', 'curl': 'Biceps curl', 'pushup': 'Şınav'}.get(spec.name, spec.display_name) + ' — Teknik tutarlılık raporu'
     C=D['insights']['consistency']; Q=D['insights']['baseline_quality']; P=D['insights']['pattern_model']; dash=D['insights']['dashboard']
     message = (f"İlk değişim: {movement_ref(analysis.change_rep, analysis.change_attempt, 'tr')}; doğrulama: {movement_ref(analysis.confirmation_rep, analysis.confirmation_attempt, 'tr')}." if analysis.change_attempt is not None else
                f"Olası değişim: {movement_ref(analysis.possible_change_rep, analysis.possible_change_attempt, 'tr')}; doğrulanmadı." if analysis.possible_change_attempt is not None else
@@ -397,4 +431,4 @@ def _html_tr(spec, analysis, D, trend, angle, meta):
     diag='; '.join(f"{METRIC_TR.get(m['metric'],m['label'])}: {num(m['range'])} / {num(m['limit'])}" for m in Q['metrics']) if Q else '—'
     qstatus={'ready':'Kabul edildi','unstable':'Kararsız','building':'Yetersiz'}.get(Q.get('status') if Q else None,'—')
     rules=dash['rules']
-    return f"""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{E(title)}</title><style>body{{font:15px/1.5 Segoe UI,Arial,sans-serif;color:#162333;max-width:1100px;margin:30px auto;padding:0 18px}}h2{{font-size:19px}}.card{{border:1px solid #d7e3e5;background:#f3f8f7;border-radius:10px;padding:16px}}.table{{overflow:auto}}table{{border-collapse:collapse;width:100%;font-size:12px}}td,th{{padding:8px;border-bottom:1px solid #dde5e5;text-align:left}}img{{max-width:100%}}a{{color:#0e7c72}}</style></head><body><a href="report.html">English</a><h1>{E(title)}</h1>{'<p><b>Kamera kaydı kesildi — yalnızca kısmi sonuçlar.</b></p>' if meta.get('interrupted') else ''}<p>{E(meta.get('created',''))} · {E({'demo':'Sentetik demo','upload':'Yüklenen video','live':'Web kamera'}.get(meta.get('mode'),'Yerel analiz'))}</p><div class="card"><h2>{E(message)}</h2><p>Toplam hareket: {dash['attempts']} · Tam tekrar: {analysis.counted_reps} · Sayılmayan: {analysis.left_out} · Referans tekrarları: {E(', '.join(map(str,analysis.baseline_reps)) or '—')}</p><p><b>Tutarlı hareketler: {C['consistent']}/{C['assessed']}</b> · Sapan hareketler: {C['deviating']} · Belirsiz hareketler: {C['uncertain']} · Sayılmayan: {C['not_counted']}</p><p>Bu sayılar her hareketi senin kendi referansınla karşılaştırır; doğru tekniği veya güvenliği ölçmez.</p>{''.join(f'<p>{E(k)}: {E(v)}</p>' for k, v in perf_lines(meta, 'tr'))}<p>Teknik kontroller (hareket × kural): {rules['pass']} geçti, {rules['fail']} geçmedi, {rules['unknown']} ölçülemedi.</p></div><h2>Referans güvenilirliği</h2><p>{E(qstatus)} · {E(diag)}</p><p>Hareket eğrisi RMSE deneysel eşik: {num(P['median']+P['tolerance']) if P else 'Yetersiz eğri verisi'}.</p>{imgs}<h2>Hareket bazlı ölçümler</h2><div class="table"><table><thead><tr><th>Girişim</th><th>Tekrar</th><th>Durum</th><th>Rol</th>{headings}<th>Sapmalar ve kontroller</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div><p>Faz süreleri ve eğri ölçümleri reps.csv ve details.json dosyalarında bulunur. Eşikler gerçek kayıtlarla kalibre edilmelidir.</p><p>Eğitim amaçlı prototip. Ölçümler iki boyutlu kamera tahminleridir. Değişim yorgunluğu, ağrıyı veya sakatlanma riskini kanıtlamaz; tıbbi tavsiye değildir.</p></body></html>"""
+    return f"""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{E(title)} · FormCheck</title><style>{REPORT_CSS}td,th{{text-align:left}}.card h2{{margin-top:4px}}</style></head><body>{_brand('report.html', 'English', 'tr')}<main class="wrap"><h1>{E(title)}</h1><p>{E(meta.get('created',''))} · {E({'demo':'Sentetik demo','upload':'Yüklenen video','live':'Web kamera'}.get(meta.get('mode'),'Yerel analiz'))}</p><div class="card"><h2>{E(message)}</h2><p>Toplam hareket: {dash['attempts']} · Tam tekrar: {analysis.counted_reps} · Sayılmayan: {analysis.left_out} · Referans tekrarları: {E(', '.join(map(str,analysis.baseline_reps)) or '—')} · Isınma tekrarları: {E(', '.join(map(str,analysis.warmup_reps)) or '—')}</p><p><b>Tutarlı hareketler: {C['consistent']}/{C['assessed']}</b> · Sapan hareketler: {C['deviating']} · Belirsiz hareketler: {C['uncertain']} · Sayılmayan: {C['not_counted']}</p><p>Bu sayılar her hareketi senin kendi referansınla karşılaştırır; doğru tekniği veya güvenliği ölçmez.</p>{''.join(f'<p>{E(k)}: {E(v)}</p>' for k, v in perf_lines(meta, 'tr'))}<p>Teknik kontroller (hareket × kural): {rules['pass']} geçti, {rules['fail']} geçmedi, {rules['unknown']} ölçülemedi.</p></div><h2>Referans güvenilirliği</h2><p>{E(qstatus)} · {E(diag)}</p><p>Hareket eğrisi RMSE deneysel eşik: {num(P['median']+P['tolerance']) if P else 'Yetersiz eğri verisi'}.</p>{imgs}<h2>Hareket bazlı ölçümler</h2><div class="table"><table><thead><tr><th>Girişim</th><th>Tekrar</th><th>Durum</th><th>Rol</th>{headings}<th>Sapmalar ve kontroller</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div><p>Faz süreleri ve eğri ölçümleri reps.csv ve details.json dosyalarında bulunur. Eşikler gerçek kayıtlarla kalibre edilmelidir.</p><p>Eğitim amaçlı prototip. Ölçümler iki boyutlu kamera tahminleridir. Değişim yorgunluğu, ağrıyı veya sakatlanma riskini kanıtlamaz; tıbbi tavsiye değildir.</p></main></body></html>"""

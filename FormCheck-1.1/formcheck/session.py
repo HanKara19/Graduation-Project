@@ -9,27 +9,37 @@ from typing import Dict, List, Optional, Tuple
 from .analysis import FeedbackEvent, LiveFeedback, SessionAnalysis, analyze_session
 from .draw import PHASE_TEXT, draw_panel, draw_skeleton
 from .exercises import ExerciseSpec
+from .geometry import joint_angle_3d
 from .report import save_outputs
 from .reps import RepRecord, RepTracker
 
 VERTEX = {"knee_angle": "knee", "elbow_angle": "elbow"}
+VERTEX_3D = {"knee_angle": ("hip", "knee", "ankle"), "elbow_angle": ("shoulder", "elbow", "wrist")}
 
 
 class Session:
     def __init__(self, spec: ExerciseSpec, baseline_reps: int = 3, side: Optional[str] = None,
-                 persistence: int = 2):
+                 persistence: int = 2, warmup: int = 0):
         self.spec = spec
         self.baseline_reps = baseline_reps
         self.persistence = persistence
+        self.warmup = warmup
         self.tracker = RepTracker(spec, side=side)
-        self.live = LiveFeedback(spec, baseline_reps, persistence)
+        self.live = LiveFeedback(spec, baseline_reps, persistence, warmup)
         self.frame_log: List[Dict] = []
         self.message = ""
         self.short = ""
         self.level = "info"
         self.events: List[Tuple[RepRecord, FeedbackEvent]] = []
+        self.angles3d: List[Tuple[float, float]] = []   # (t, 3-D primary angle), experimental
 
-    def feed(self, t: float, landmarks: Optional[Dict]) -> List[Tuple[RepRecord, FeedbackEvent]]:
+    def feed(self, t: float, landmarks: Optional[Dict], world: Optional[Dict] = None) -> List[Tuple[RepRecord, FeedbackEvent]]:
+        if world and self.tracker.side:
+            joints = VERTEX_3D.get(self.spec.primary_angle)
+            if joints:
+                a3 = joint_angle_3d(*(world.get(f"{self.tracker.side}_{j}") for j in joints))
+                if math.isfinite(a3):
+                    self.angles3d.append((t, a3))
         ended = self.tracker.update(t, landmarks)
         if self.tracker.side is not None:
             row = {"t": round(t, 4), "valid": self.tracker.last_valid}
@@ -51,6 +61,27 @@ class Session:
             if r is rep:
                 return i
         return None
+
+    def _attach_3d(self) -> Dict:
+        """Per movement: the deepest 3-D primary angle next to the 2-D one (descriptive only)."""
+        key = self.spec.primary_metric
+        if not self.angles3d:
+            return {"available": False}
+        diffs = []
+        for rep in self.tracker.reps:
+            vals = [a for t, a in self.angles3d if rep.t_start <= t <= rep.t_end]
+            if not vals:
+                continue
+            a3 = min(vals)
+            rep.extra["primary_3d"] = round(a3, 2)
+            a2 = rep.metrics.get(key, math.nan)
+            if rep.counted and math.isfinite(a2):
+                diffs.append(a2 - a3)
+        if not diffs:
+            return {"available": True, "pairs": 0}
+        return {"available": True, "pairs": len(diffs), "metric": key,
+                "mean_diff_2d_minus_3d": round(sum(diffs) / len(diffs), 2),
+                "mean_abs_diff": round(sum(abs(d) for d in diffs) / len(diffs), 2)}
 
     def baseline_text(self) -> str:
         n = len(self.live.base)
@@ -86,7 +117,9 @@ class Session:
             ev.attempt = self._attempt_number(rep)
             self.message, self.level = ev.text, ev.level
             self.events.append((rep, ev))
-        analysis = analyze_session(self.spec, self.tracker.reps, self.baseline_reps, self.persistence)
+        angles3d = self._attach_3d()
+        analysis = analyze_session(self.spec, self.tracker.reps, self.baseline_reps, self.persistence,
+                                   warmup=self.warmup)
         meta = dict(meta)
         meta.update({
             "side": self.tracker.side,
@@ -94,6 +127,10 @@ class Session:
             "frames_with_body": self.tracker.frames_valid,
             "baseline_size": self.baseline_reps,
             "persistence": self.persistence,
+            "warmup": self.warmup,
+            "angles_3d": angles3d,
+            "rule_thresholds": {r.key: r.threshold for r in self.spec.rules},
+            "calibration": __import__("formcheck.exercises", fromlist=["CALIBRATION"]).CALIBRATION.get(self.spec.name),
         })
         paths = save_outputs(out_dir, self.spec, self.tracker.reps, analysis, self.frame_log, meta)
         from .research.records import save_records

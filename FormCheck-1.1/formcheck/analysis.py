@@ -103,6 +103,7 @@ class SessionAnalysis:
 
     baseline_quality: Dict = field(default_factory=dict)
     pattern_model: Optional[Dict] = None
+    warmup_reps: List[int] = field(default_factory=list)
 
     def attempt_verdict(self, attempt_id: int):
         return next((v for v in self.attempt_verdicts if v.attempt_id == attempt_id), None)
@@ -121,6 +122,7 @@ class SessionAnalysis:
             "counted_reps": self.counted_reps,
             "left_out_movements": self.left_out,
             "baseline_reps": self.baseline_reps,
+            "warmup_reps": self.warmup_reps,
             "baseline_quality": self.baseline_quality,
             "pattern_model": self.pattern_model,
             "baseline": {k: v.to_dict() for k, v in self.baseline.items()},
@@ -208,7 +210,7 @@ def metric_reliable(rep: RepRecord, key: str) -> bool:
 def usable_partial(spec: ExerciseSpec, rep: RepRecord) -> bool:
     # A completed but shallow cycle is evidence about movement range, not a
     # counted repetition; do not infer tempo or other form changes from it.
-    key = "depth_knee_min" if spec.name == "squat" else "peak_flexion"
+    key = spec.primary_metric
     return (rep.status == "incomplete" and rep.quality_ok and metric_reliable(rep, key)
             and rep.metrics.get("duration_s", 0) >= spec.thresholds.min_duration_s)
 
@@ -237,14 +239,21 @@ def rule_results(spec, reps):
 
 
 def analyze_session(spec: ExerciseSpec, reps: Sequence[RepRecord], baseline_reps: int = 3,
-                    persistence: int = 2, k: float = 3.0, fixed_tolerance: bool = False) -> SessionAnalysis:
-    if baseline_reps < 1 or persistence < 1:
-        raise ValueError("baseline_reps and persistence must be positive")
+                    persistence: int = 2, k: float = 3.0, fixed_tolerance: bool = False,
+                    warmup: int = 0) -> SessionAnalysis:
+    """``warmup`` (v0.9.2): the first N usable reps are warm-up reps. They are
+    measured and checked but neither form the starting form nor are compared,
+    because the first repetitions of a set vary most (start-up effects). The
+    default 0 keeps the v0.9.1 behaviour; the app and the CLI use 1."""
+    if baseline_reps < 1 or persistence < 1 or warmup < 0:
+        raise ValueError("baseline_reps and persistence must be positive, warmup must not be negative")
     counted = [r for r in reps if r.counted]
     left_out = len(reps) - len(counted)
     usable = [r for r in counted if usable_rep(spec, r)]
     failed, unknown = rule_results(spec, counted)
-    base = usable[:baseline_reps]
+    warm = usable[:warmup]
+    warm_ids = {id(r) for r in warm}
+    base = usable[warmup:warmup + baseline_reps]
     quality = baseline_quality(spec, base, baseline_reps)
     baseline = build_baseline(spec, base, k=k, fixed_tolerance=fixed_tolerance) if quality["status"] == "ready" else {}
     pattern = pattern_reference(base, k) if baseline else None
@@ -253,7 +262,9 @@ def analyze_session(spec: ExerciseSpec, reps: Sequence[RepRecord], baseline_reps
     verdicts, attempts, timeline = [], [], []
     for attempt_id, r in enumerate(reps, 1):
         fails = rule_failures_for(spec, r) if r.quality_ok and (r.counted or usable_partial(spec, r)) else []
-        if id(r) in base_ids:
+        if id(r) in warm_ids:
+            v = RepVerdict(r.number, "warmup", rule_failures=fails)
+        elif id(r) in base_ids:
             v = RepVerdict(r.number, "baseline", rule_failures=fails)
         elif baseline and usable_rep(spec, r):
             devs = deviations_for(spec, r, baseline)
@@ -274,7 +285,7 @@ def analyze_session(spec: ExerciseSpec, reps: Sequence[RepRecord], baseline_reps
             v = RepVerdict(r.number, "compared", devs, fails)
         elif baseline and base and attempt_id > last_base_attempt and usable_partial(spec, r):
             # Only the primary depth/flexion measurement is interpreted for partial cycles.
-            key = "depth_knee_min" if spec.name == "squat" else "peak_flexion"
+            key = spec.primary_metric
             v = RepVerdict(None, "partial", [d for d in deviations_for(spec, r, baseline) if d.metric == key], fails)
         else:
             v = RepVerdict(r.number, "uncertain", rule_failures=fails)
@@ -346,7 +357,8 @@ def analyze_session(spec: ExerciseSpec, reps: Sequence[RepRecord], baseline_reps
                            [r.number for r in base if id(r) in base_ids], baseline, verdicts,
                            change_rep, change_metrics, possible, isolated, base_rule_warn,
                            change_details, base_rule_keys, failed, unknown, confirmation_rep,
-                           change_attempt, confirmation_attempt, possible_attempt, attempts, quality, pattern)
+                           change_attempt, confirmation_attempt, possible_attempt, attempts, quality, pattern,
+                           [r.number for r in warm])
 
 
 @dataclass
@@ -379,6 +391,8 @@ class FeedbackEvent:
         chk = f" | check: {RULE_SHORT.get(self.rules[0][0], self.rules[0][1])}" if self.rules else ""
         first = self.deviations[0]["phrase"] if self.deviations else ""
         r = f"Rep {self.rep}" + (f" (mov. {self.attempt})" if self.attempt not in (None, self.rep) else "")
+        if self.kind == "warmup":
+            return f"{r}: warm-up{chk}"
         if self.kind == "building":
             return f"{r}: building baseline {self.baseline_count}/{self.baseline_n}{chk}"
         if self.kind == "baseline_ready":
@@ -425,9 +439,11 @@ NOT_COUNTED_TEXT = {
 class LiveFeedback:
     """Immediate per-repetition message for the screen."""
 
-    def __init__(self, spec: ExerciseSpec, baseline_reps: int = 3, persistence: int = 2):
+    def __init__(self, spec: ExerciseSpec, baseline_reps: int = 3, persistence: int = 2, warmup: int = 0):
         self.spec = spec
         self.n = baseline_reps
+        self.warmup = warmup
+        self.warm: List[RepRecord] = []
         self.base: List[RepRecord] = []
         self.baseline: Dict[str, BaselineStat] = {}
         self.persistence = persistence
@@ -447,7 +463,7 @@ class LiveFeedback:
         mid = rep.attempt_id or len(self.history)   # movement number, counts uncounted movements too
         ref = movement_ref(rep.number if rep.counted else None, mid).capitalize()
         if not rep.counted:
-            decision = analyze_session(self.spec, self.history, self.n, self.persistence)
+            decision = analyze_session(self.spec, self.history, self.n, self.persistence, warmup=self.warmup)
             self.change_rep, self.change_attempt = decision.change_rep, decision.change_attempt
             v = decision.attempt_verdict(len(self.history))
             if v and v.role == "partial" and v.deviations:
@@ -465,6 +481,12 @@ class LiveFeedback:
                                  rep=rep.number)
         fails = rule_failures_keyed(self.spec, rep)
         check = f" Check: {fails[0][1]}." if fails else ""
+        if len(self.warm) < self.warmup:
+            self.warm.append(rep)
+            return FeedbackEvent("warmup", f"{ref}: warm-up rep, not used for the starting form.{check}",
+                                 "warn" if fails else "info", rep=rep.number, rules=fails,
+                                 baseline_count=0, baseline_n=self.n,
+                                 info={"warmup": len(self.warm), "of": self.warmup})
         if len(self.base) < self.n:
             self.base.append(rep)
             k = len(self.base)
@@ -484,7 +506,7 @@ class LiveFeedback:
                                  baseline_n=self.n)
         if self.baseline_quality["status"] == "unstable":
             return FeedbackEvent("baseline_unstable", "Initial reference is unstable. Start a new set.", "warn", rep=rep.number)
-        decision = analyze_session(self.spec, self.history, self.n, self.persistence)
+        decision = analyze_session(self.spec, self.history, self.n, self.persistence, warmup=self.warmup)
         self.change_rep = decision.change_rep
         self.change_attempt = decision.change_attempt
         verdict = decision.verdict(rep.number)

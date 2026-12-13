@@ -6,7 +6,8 @@ correctly, raised a false change, how many sets received a decision (an
 "uncertain" result is an abstention, not a correct "no change"), and the offset
 between the injected and estimated onset.
 
-    python tools/benchmark.py            # 30 seeds
+    python tools/benchmark.py                 # 30 seeds, v0.9.1 settings (no warm-up rep)
+    python tools/benchmark.py 30 --warmup 1   # app default since v0.9.2
 """
 
 import sys
@@ -20,7 +21,7 @@ from formcheck.reps import RepTracker  # noqa: E402
 from formcheck.synthetic import SyntheticConfig, generate  # noqa: E402
 
 
-def run_one(exercise, seed, onset):
+def run_one(exercise, seed, onset, warmup=0):
     frames, _ = generate(SyntheticConfig(exercise=exercise, seed=seed, onset_rep=onset,
                                          dropout_prob=0.03, partial_before_rep=4))
     spec = get_exercise(exercise)
@@ -28,13 +29,13 @@ def run_one(exercise, seed, onset):
     for t, lm in frames:
         tr.update(t, lm)
     tr.finish()
-    a = analyze_session(spec, tr.reps)
+    a = analyze_session(spec, tr.reps, warmup=warmup)
     left_out_ok = [r.status for r in tr.reps if not r.counted] == ["incomplete"]
     decided = a.change_attempt is not None or a.status == "ok"
     return tr.counted, left_out_ok, a.change_attempt, a.confirmation_attempt, decided
 
 
-def main(n_seeds=30):
+def main(n_seeds=30, warmup=0):
     print(f"{'exercise':<8} {'scenario':<16} {'sets':>4} {'count ok':>9} {'partial rejected':>17} "
           f"{'false change':>13} {'decided':>9} {'onset offset':>15} {'confirm latency':>16}")
     for ex in ("squat", "curl"):
@@ -43,7 +44,7 @@ def main(n_seeds=30):
             delays = []
             confirmations = []
             for s in range(n_seeds):
-                n, lo, ch, confirmed, decided = run_one(ex, s, onset)
+                n, lo, ch, confirmed, decided = run_one(ex, s, onset, warmup)
                 decided_n += decided
                 counts_ok += n == 12
                 partial_ok += lo
@@ -65,4 +66,10 @@ def main(n_seeds=30):
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else 30)
+    args = sys.argv[1:]
+    warm = 0
+    if "--warmup" in args:
+        i = args.index("--warmup")
+        warm = int(args[i + 1])
+        del args[i:i + 2]
+    main(int(args[0]) if args else 30, warm)

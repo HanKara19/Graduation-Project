@@ -182,6 +182,9 @@ def test_status_exposes_baseline_range_after_starting_form(tmp_path, monkeypatch
     assert bp["metric"] == "peak_flexion"
     base = s["result"]["details"]["baseline"]["peak_flexion"]
     assert abs(bp["median"] - base["median"]) < 0.06 and abs(bp["threshold"] - base["threshold"]) < 0.06
+    lr = s["last_rep_primary"]
+    last = [a for a in s["result"]["details"]["attempts"] if a["number"] is not None][-1]
+    assert lr["rep"] == last["number"] and abs(lr["value"] - last["metrics"]["peak_flexion"]) < 0.06
     json.dumps(s, allow_nan=False)
 
 

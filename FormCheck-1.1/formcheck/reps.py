@@ -21,6 +21,7 @@ from .geometry import EmaSmoother
 
 MIN_VISIBILITY = 0.5
 SIDE_LOCK_FRAMES = 10
+SIDE_RECHECK_FRAMES = 30
 CURVE_MAX_GAP_S = 0.15  # longest gap bridged when resampling the movement curve
 LOW_QUALITY_MISSING_RATIO = 0.25
 
@@ -40,6 +41,8 @@ class RepRecord:
     peak_pose: Dict = field(default_factory=dict)
     curve: List[Optional[float]] = field(default_factory=list)
     metric_coverage: Dict[str, float] = field(default_factory=dict)
+    # Descriptive extras that never enter the decision (1.2: 3-D primary angle).
+    extra: Dict = field(default_factory=dict)
 
     @property
     def missing_ratio(self) -> float:
@@ -84,6 +87,12 @@ class RepTracker:
         self.spec = spec
         self.th = spec.thresholds
         self.side = side
+        self._side_fixed = side is not None
+        # 1.5: a side chosen automatically may be corrected once, before the first counted repetition,
+        # when it is hardly visible while the other side is clearly visible (real videos: the set
+        # started facing the other way, so the hidden arm was locked for the whole set).
+        self._side_window: Deque[Tuple[bool, bool]] = deque(maxlen=SIDE_RECHECK_FRAMES)
+        self.side_switches = 0
         self._pending: List[Tuple[float, Landmarks]] = []
         self._smoothers: Dict[str, EmaSmoother] = {}
         self._alpha = smoothing_alpha
@@ -124,7 +133,28 @@ class RepTracker:
             for tt, lm in pending:
                 out.extend(self._process(tt, lm))
             return out
+        self._recheck_side(landmarks)
         return self._process(t, landmarks)
+
+    def _recheck_side(self, landmarks: Optional[Landmarks]) -> None:
+        if self._side_fixed or self.counted > 0 or self.state in (self.IN_REP, self.FINISHING):
+            if self.counted > 0:
+                self._side_window.clear()
+            return
+        other = "right" if self.side == "left" else "left"
+        joints = self.spec.required_joints
+        self._side_window.append((bool(landmarks) and side_visibility(landmarks, self.side, joints) >= MIN_VISIBILITY,
+                                  bool(landmarks) and side_visibility(landmarks, other, joints) >= MIN_VISIBILITY))
+        if len(self._side_window) < SIDE_RECHECK_FRAMES:
+            return
+        mine = sum(a for a, _ in self._side_window) / len(self._side_window)
+        theirs = sum(b for _, b in self._side_window) / len(self._side_window)
+        if mine < 0.3 and theirs >= 0.8:
+            self.side = other
+            self.side_switches += 1
+            self._smoothers.clear()
+            self._side_window.clear()
+            self._reset_to_wait()
 
     def finish(self) -> List[RepRecord]:
         """Flush at the end of the set."""
@@ -160,6 +190,8 @@ class RepTracker:
         valid = bool(lm) and side_visibility(lm, self.side, self.spec.required_joints) >= MIN_VISIBILITY
         if valid:
             raw = self.spec.frame_features(lm, self.side)
+            if self.spec.plausible is not None and not self.spec.plausible(raw):
+                raw = {k: math.nan for k in raw}   # impossible skeleton: same as no body (1.5)
             feats = {k: self._smooth(k, v) for k, v in raw.items()}
             valid = math.isfinite(feats.get(self.spec.primary_angle, math.nan))
         else:
@@ -288,7 +320,8 @@ class RepTracker:
         sources = {"depth_knee_min": "knee_angle", "knee_top": "knee_angle", "knee_rom": "knee_angle",
                    "hip_min": "hip_angle", "trunk_lean_max": "trunk_lean",
                    "peak_flexion": "elbow_angle", "extension": "elbow_angle", "elbow_rom": "elbow_angle",
-                   "upper_arm_drift_max": "upper_arm_drift", "trunk_swing": "trunk_signed"}
+                   "upper_arm_drift_max": "upper_arm_drift", "trunk_swing": "trunk_signed",
+                   "depth_elbow_min": "elbow_angle", "lockout": "elbow_angle", "body_line_dev_max": "body_line_dev"}
         for k in metrics:
             a = arrays.get(sources.get(k, ""), np.array([]))
             rec.metric_coverage[k] = (float(np.isfinite(a).sum()) / len(buf) if len(buf) else 0.0) if k != "duration_s" else (1.0 - rec.missing_ratio)

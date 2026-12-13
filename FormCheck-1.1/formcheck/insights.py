@@ -40,6 +40,55 @@ def pattern_difference(curve, reference):
     return {"rmse_deg": round(rmse, 2) if rmse is not None else None, "coverage": round(coverage, 3)}
 
 
+DTW_BAND = 10   # samples (10 % of the normalised movement); limits how far the timing may be stretched
+
+
+def _filled(curve):
+    """Linear interpolation over missing samples inside the curve (ends stay missing)."""
+    idx = [i for i, v in enumerate(curve) if v is not None and math.isfinite(v)]
+    if not idx:
+        return None
+    out = list(curve)
+    for a, b in zip(idx, idx[1:]):
+        for i in range(a + 1, b):
+            out[i] = curve[a] + (curve[b] - curve[a]) * (i - a) / (b - a)
+    return out[idx[0]:idx[-1] + 1], idx[0], idx[-1]
+
+
+def dtw_difference(curve, reference, band=DTW_BAND):
+    """Mean absolute angle difference (deg) along the best time alignment (DTW, Sakoe-Chiba band).
+
+    Descriptive only (1.2): unlike the RMSE it forgives a movement that is merely faster
+    or slower in one phase. Needs the same 85 % coverage as the RMSE; gaps inside the
+    curve are interpolated for the alignment only.
+    """
+    if len(curve) != 101 or len(reference) != 101:
+        return None
+    ok = sum(1 for a, b in zip(curve, reference) if a is not None and b is not None
+             and math.isfinite(a) and math.isfinite(b)) / 101
+    if ok < MIN_PATTERN_COVERAGE:
+        return None
+    fa, fb = _filled(curve), _filled(reference)
+    if fa is None or fb is None:
+        return None
+    a, b = fa[0], fb[0]
+    n, m = len(a), len(b)
+    inf = float("inf")
+    cost = [[inf] * (m + 1) for _ in range(n + 1)]
+    steps = [[0] * (m + 1) for _ in range(n + 1)]
+    cost[0][0] = 0.0
+    w = max(band, abs(n - m))
+    for i in range(1, n + 1):
+        for j in range(max(1, i - w), min(m, i + w) + 1):
+            d = abs(a[i - 1] - b[j - 1])
+            best, k = min((cost[i - 1][j - 1], steps[i - 1][j - 1]), (cost[i - 1][j], steps[i - 1][j]),
+                          (cost[i][j - 1], steps[i][j - 1]))
+            cost[i][j], steps[i][j] = best + d, k + 1
+    if not math.isfinite(cost[n][m]) or steps[n][m] == 0:
+        return None
+    return round(cost[n][m] / steps[n][m], 2)
+
+
 def consistency_summary(rows):
     """Counts of post-baseline movements by outcome - deliberately not a percentage.
 
@@ -66,6 +115,7 @@ def enrich_details(rows, baseline_curve):
     for row in rows:
         row['phases'] = phase_estimate(row['curve'], row['metrics'].get('duration_s'))
         row['pattern_difference'] = pattern_difference(row['curve'], baseline_curve)
+        row['pattern_difference']['dtw_deg'] = dtw_difference(row['curve'], baseline_curve)
     bases = [r['phases'] for r in rows if r['role'] == 'baseline']
     phase_reference = ({k: round(median(b[k] for b in bases), 3) for k in bases[0]}
                        if bases and all(b is not None for b in bases) else None)
@@ -88,9 +138,11 @@ def baseline_quality(spec, reps, requested):
         limit = BASELINE_RANGE_FACTOR * max(m.min_tolerance, m.rel_tolerance * abs(center))
         spread = max(vals) - min(vals)
         rows.append({'metric': m.key, 'label': m.label, 'unit': m.unit,
-                     'range': round(spread, 3), 'limit': round(limit, 3), 'stable': spread <= limit})
+                     'range': round(spread, 3), 'limit': round(limit, 3), 'stable': spread <= limit,
+                     # informative only when False (e.g. repetition time since v0.9.2)
+                     'gates': bool(getattr(m, 'gates_baseline', True))})
     status = ('building' if len(reps) < requested else
-              'unstable' if any(not r['stable'] for r in rows) else 'ready')
+              'unstable' if any(not r['stable'] and r['gates'] for r in rows) else 'ready')
     return {'status': status, 'candidate_reps': [r.number for r in reps],
             'requested': requested, 'metrics': rows, 'range_factor': BASELINE_RANGE_FACTOR}
 

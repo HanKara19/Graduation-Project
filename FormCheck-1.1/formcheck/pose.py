@@ -157,7 +157,7 @@ class PoseEstimator:
     """Synchronous single-person pose estimation in VIDEO mode."""
 
     def __init__(self, model: str = "full", model_path: Optional[str] = None,
-                 min_detection: float = 0.5, min_tracking: float = 0.5):
+                 min_detection: float = 0.5, min_tracking: float = 0.5, num_poses: int = 2):
         import mediapipe as mp
         from mediapipe.tasks import python as mp_tasks
         from mediapipe.tasks.python import vision
@@ -167,7 +167,9 @@ class PoseEstimator:
         options = vision.PoseLandmarkerOptions(
             base_options=mp_tasks.BaseOptions(model_asset_buffer=path.read_bytes()),
             running_mode=vision.RunningMode.VIDEO,
-            num_poses=1,
+            # 1.3: up to two people, so a second person in the picture can be reported. The analysed
+            # person is the one that continues the previous frame's position (see _choose).
+            num_poses=num_poses,
             min_pose_detection_confidence=min_detection,
             min_pose_presence_confidence=min_detection,
             min_tracking_confidence=min_tracking,
@@ -176,6 +178,9 @@ class PoseEstimator:
         self._last_ts = -1
         self.model = model if not model_path else str(model_path)
         self.visibility_stats = VisibilityStats()
+        self.last_world = None
+        self.people = 0
+        self._center = None
 
     def process(self, frame_bgr, timestamp_ms: int) -> Optional[Dict[str, Tuple[float, float, float]]]:
         import cv2
@@ -188,9 +193,20 @@ class PoseEstimator:
             ts = self._last_ts + 1
         self._last_ts = ts
         result = self._landmarker.detect_for_video(image, ts)
-        if not result.pose_landmarks:
+        poses = result.pose_landmarks or []
+        self.people = len(poses)
+        k = self._choose(poses)
+        # 3-D world landmarks (metres, hip-centred) for the experimental 2-D vs 3-D comparison (1.2).
+        # Kept apart from the image landmarks, which the analysis uses unchanged.
+        self.last_world = None
+        worlds = getattr(result, "pose_world_landmarks", None)
+        if worlds and k is not None and k < len(worlds):
+            w0 = worlds[k]
+            self.last_world = {name: (float(w0[idx].x), float(w0[idx].y), float(w0[idx].z))
+                               for name, idx in LANDMARK_INDEX.items()}
+        if k is None:
             return None
-        lms = result.pose_landmarks[0]
+        lms = poses[k]
         out: Dict[str, Tuple[float, float, float]] = {}
         probs = normalize_visibility([getattr(lms[idx], "visibility", None) for idx in LANDMARK_INDEX.values()],
                                      self.visibility_stats)
@@ -201,6 +217,29 @@ class PoseEstimator:
                 vis = min(vis, 0.2)
             out[name] = (float(lm.x) * w, float(lm.y) * h, vis)
         return out
+
+    def _choose(self, poses) -> Optional[int]:
+        """Index of the person to analyse: the one nearest the previous hip centre,
+        or (first frame / after a loss) the largest person in the picture."""
+        if not poses:
+            self._center = None
+            return None
+
+        def center(lms):
+            return ((lms[23].x + lms[24].x) / 2, (lms[23].y + lms[24].y) / 2)
+
+        def size(lms):
+            xs, ys = [p.x for p in lms], [p.y for p in lms]
+            return (max(xs) - min(xs)) * (max(ys) - min(ys))
+
+        if len(poses) == 1:
+            k = 0
+        elif self._center is not None:
+            k = min(range(len(poses)), key=lambda i: math.dist(center(poses[i]), self._center))
+        else:
+            k = max(range(len(poses)), key=lambda i: size(poses[i]))
+        self._center = center(poses[k])
+        return k
 
     def close(self) -> None:
         self._landmarker.close()

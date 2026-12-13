@@ -21,6 +21,20 @@ def _valid(p: Point) -> bool:
     )
 
 
+def joint_angle_3d(a: Point, b: Point, c: Point) -> float:
+    """Angle ABC in degrees from 3-D points (e.g. MediaPipe world landmarks, metres)."""
+    pts = (a, b, c)
+    if any(p is None or len(p) < 3 or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in p[:3]) for p in pts):
+        return math.nan
+    v1 = [a[i] - b[i] for i in range(3)]
+    v2 = [c[i] - b[i] for i in range(3)]
+    n1, n2 = math.sqrt(sum(x * x for x in v1)), math.sqrt(sum(x * x for x in v2))
+    if n1 < 1e-9 or n2 < 1e-9:
+        return math.nan
+    cos = max(-1.0, min(1.0, sum(x * y for x, y in zip(v1, v2)) / (n1 * n2)))
+    return math.degrees(math.acos(cos))
+
+
 def joint_angle(a: Point, b: Point, c: Point) -> float:
     """Angle ABC in degrees (0-180), measured at vertex ``b``.
 

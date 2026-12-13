@@ -35,9 +35,10 @@ def build_details(spec, reps, analysis):
                      "coverage": {k: round(v, 3) for k, v in r.metric_coverage.items()},
                      "peak_pose": r.peak_pose if role != "uncertain" else {},
                      "curve": r.curve if role != "uncertain" else [],
-                     "reason": r.reason, "t_start": round(r.t_start, 3), "t_end": round(r.t_end, 3)})
+                     "reason": r.reason, "t_start": round(r.t_start, 3), "t_end": round(r.t_end, 3),
+                     "primary_3d": r.extra.get("primary_3d") if r.status in ("counted", "incomplete") else None})
     bases = [r for r in rows if r["role"] == "baseline"]
-    primary = "depth_knee_min" if spec.name == "squat" else "peak_flexion"
+    primary = spec.primary_metric
     med = baseline.get(primary, {}).get("median")
     candidates = [r for r in bases if r["peak_pose"] and r["metrics"][primary] is not None]
     reference = min(candidates, key=lambda r: abs(r["metrics"][primary] - med)) if candidates and med is not None else None

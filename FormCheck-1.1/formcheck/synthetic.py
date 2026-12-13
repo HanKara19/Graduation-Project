@@ -74,6 +74,34 @@ def _curl_pose(theta_elbow: float, drift: float, trunk: float) -> Dict[str, Tupl
     return {"shoulder": S, "elbow": E, "wrist": W, "hip": H, "knee": K, "ankle": A, "nose": N}
 
 
+def _pushup_pose(theta_elbow: float, s: float, sag: float) -> Dict[str, Tuple[float, float]]:
+    """Side-view push-up (1.4): feet and hands fixed on the floor, body as a line from the ankle
+    to the shoulder, arms closing the triangle; the hip sags ``sag`` px below the line."""
+    A, W = (560.0, 420.0), (250.0, 420.0)
+    L, Lu, Lf = 330.0, 82.0, 80.0
+    d = math.sqrt(Lu * Lu + Lf * Lf - 2 * Lu * Lf * math.cos(math.radians(theta_elbow)))
+    # shoulder: on the circle of radius L around A and of radius d around W (upper intersection)
+    dx, dy = W[0] - A[0], W[1] - A[1]
+    D = math.hypot(dx, dy)
+    a = (L * L - d * d + D * D) / (2 * D)
+    h = math.sqrt(max(0.0, L * L - a * a))
+    mx, my = A[0] + a * dx / D, A[1] + a * dy / D
+    S = (mx + h * dy / D, my - h * dx / D) if (my - h * dx / D) < (my + h * dx / D) else (mx - h * dy / D, my + h * dx / D)
+    # elbow: distance Lu from the shoulder and Lf from the wrist, pointing back towards the feet
+    dx2, dy2 = W[0] - S[0], W[1] - S[1]
+    D2 = max(1e-6, math.hypot(dx2, dy2))
+    a2 = (Lu * Lu - Lf * Lf + D2 * D2) / (2 * D2)
+    h2 = math.sqrt(max(0.0, Lu * Lu - a2 * a2))
+    mx2, my2 = S[0] + a2 * dx2 / D2, S[1] + a2 * dy2 / D2
+    c1, c2 = (mx2 - h2 * dy2 / D2, my2 + h2 * dx2 / D2), (mx2 + h2 * dy2 / D2, my2 - h2 * dx2 / D2)
+    E = c1 if c1[0] > c2[0] else c2
+    ux, uy = (S[0] - A[0]) / L, (S[1] - A[1]) / L
+    H = (A[0] + 0.52 * L * ux, A[1] + 0.52 * L * uy + sag)
+    K = ((A[0] + H[0]) / 2, (A[1] + H[1]) / 2 + sag * 0.3)
+    N = (S[0] - 34.0, S[1] - 6.0)
+    return {"shoulder": S, "elbow": E, "wrist": W, "hip": H, "knee": K, "ankle": A, "nose": N}
+
+
 def generate(cfg: SyntheticConfig) -> Tuple[List[Frame], Dict]:
     rng = np.random.default_rng(cfg.seed)
     frames: List[Frame] = []
@@ -110,6 +138,8 @@ def generate(cfg: SyntheticConfig) -> Tuple[List[Frame], Dict]:
             if cfg.exercise == "squat":
                 theta = 172.0 - (172.0 - depth) * s
                 emit(_squat_pose(theta, s, aux1))
+            elif cfg.exercise == "pushup":
+                emit(_pushup_pose(165.0 - (165.0 - depth) * s, s, aux1 * s))
             else:
                 theta = 165.0 - (165.0 - depth) * s
                 emit(_curl_pose(theta, 6.0 + aux1 * s, -aux2 * s))
@@ -120,6 +150,8 @@ def generate(cfg: SyntheticConfig) -> Tuple[List[Frame], Dict]:
         for _ in range(n):
             if cfg.exercise == "squat":
                 emit(_squat_pose(172.0, 0.0, 0.0))
+            elif cfg.exercise == "pushup":
+                emit(_pushup_pose(165.0, 0.0, 0.0))
             else:
                 emit(_curl_pose(165.0, 6.0, 0.0))
 
@@ -128,6 +160,8 @@ def generate(cfg: SyntheticConfig) -> Tuple[List[Frame], Dict]:
         if cfg.partial_before_rep == rep:
             if cfg.exercise == "squat":
                 movement(None, 138.0, 10.0, 0.0, 1.0, partial=True)
+            elif cfg.exercise == "pushup":
+                movement(None, 128.0, 4.0, 0.0, 1.0, partial=True)
             else:
                 movement(None, 105.0, 4.0, 1.0, 0.9, partial=True)
             hold(cfg.pause)
@@ -139,6 +173,12 @@ def generate(cfg: SyntheticConfig) -> Tuple[List[Frame], Dict]:
             dur = cfg.rep_time * (1 + 0.07 * f) + rng.normal(0, 0.05)
             if cfg.outlier_rep == rep:
                 depth += 22.0
+        elif cfg.exercise == "pushup":
+            depth = 85.0 + jitter + 3.0 * f
+            sag = 8.0 + abs(rng.normal(0, 1.0)) + 5.0 * f        # px the hip drops below the body line
+            dur = cfg.rep_time * (1 + 0.07 * f) + rng.normal(0, 0.05)
+            if cfg.outlier_rep == rep:
+                depth += 25.0
         else:
             depth = 42.0 + jitter + 5.0 * f
             drift = 10.0 + rng.normal(0, 1.0) + 3.0 * f
@@ -148,6 +188,8 @@ def generate(cfg: SyntheticConfig) -> Tuple[List[Frame], Dict]:
                 depth += 25.0
         if cfg.exercise == "squat":
             movement(rep, depth, lean, 0.0, dur)
+        elif cfg.exercise == "pushup":
+            movement(rep, depth, sag, 0.0, dur)
         else:
             movement(rep, depth, drift, swing, dur)
         hold(cfg.pause)

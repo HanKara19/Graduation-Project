@@ -159,7 +159,7 @@
       LANGS.map(l => '<button type="button" role="menuitemradio" data-lang="' + l.code + '" lang="' + l.code + '"><span>' + esc(l.name) + '</span><span aria-hidden="true" class="tick"></span></button>').join("") +
       '</div></div>' +
       '<button type="button" class="tbtn icon" id="fcModeBtn"></button>' +
-      '<button type="button" class="tbtn" id="fcAppBtn">' + ICON.palette + '<span class="label" data-i18n="appearance.title"></span></button>' +
+      '<button type="button" class="tbtn" id="fcAppBtn" data-i18n-attr="aria-label:appearance.title">' + ICON.palette + '<span class="label" data-i18n="appearance.title"></span></button>' +
       (document.getElementById("helpDialog") ? '<button type="button" class="tbtn icon" id="fcHelpBtn" data-i18n-attr="aria-label:help.open;title:help.open">' + ICON.help + '</button>' : "") +
       '</div></div>';
     buildAppearanceDialog();
@@ -279,6 +279,6 @@
     applyText(document);
   }
 
-  window.FC = { LANGS, ACCENTS, REPORT_LANGS, prefs, t, has, fmt, pct, esc, init, setLang, setPref, onChange, applyText,
+  window.FC = { LANGS, ACCENTS, REPORT_LANGS, prefs, t, has, fmt, pct, esc, init, setLang, setPref, onChange, emit, applyText,
     lang, effectiveMode, reportLang, toast, setActiveNav, missing, loadDict };
 })();

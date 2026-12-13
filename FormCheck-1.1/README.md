@@ -1,11 +1,12 @@
 # FormCheck — Personalized Exercise Technique Consistency Analysis
 
-Interface 1.1 on the v0.9.1 analysis engine. See [RELEASE_FORMCHECK_1_1.md](RELEASE_FORMCHECK_1_1.md) for this revision. What changed: [RELEASE_FORMCHECK_1_0.md](RELEASE_FORMCHECK_1_0.md).
+Interface 1.4 on the v0.9.2 analysis engine. What changed: [RELEASE_FORMCHECK_1_4.md](RELEASE_FORMCHECK_1_4.md),
+[1.3](RELEASE_FORMCHECK_1_3.md), [1.2](RELEASE_FORMCHECK_1_2.md) (and [1.1](RELEASE_FORMCHECK_1_1.md), [1.0](RELEASE_FORMCHECK_1_0.md)). Why things work the way they do: [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md).
 
 İstanbul Nişantaşı University · Software Engineering · ESOF433 · Group 10
 Ömer Faruk Önal · Cengizhan Karakaş · Ceren Çakıroğlu — Advisor: Dr. Sibel Boran
 
-A camera-based prototype for **bodyweight squats** and **biceps curls**. It
+A camera-based prototype for **bodyweight squats**, **biceps curls** and (since 1.4) **push-ups**. It
 counts repetitions, builds a **personal baseline** from the first clear
 repetitions and reports **at which movement the technique first changes and
 stays changed**, and which measurement changed. Basic technique checks are
@@ -85,24 +86,38 @@ Français, Italiano, Português, Polski), a sun/moon switch and **Appearance**
 (Light / Dark / System, six accent colours, reduce motion). Choices are saved
 in the browser.
 
-1. **Home:** choose squat or biceps curl, then *Live Camera*, *Upload Video* or
-   *Demo Mode*. Profiles, workout groups, baseline size, confirmation length,
-   pose model, camera index and resolution are under *Advanced settings*.
-2. **Get Ready (live):** camera placement guide, countdown, optional voice coach
-   and optional local recording (off by default — only with the person's
-   consent). Press *I'm ready*: the checks then come from the live camera
-   (camera connected, pose model loaded, required joints visible, starting
-   position, steady tracking). Side view is advice only; it is not measured.
-3. **Train:** large video, rep counter, starting-form status and personal range,
-   one coach sentence and a symbol per movement (B starting form, ✓ consistent,
-   ~ possible change, ! confirmed change, — not counted). *Finish set* ends it.
+1. **Home:** choose squat, biceps curl (one arm, or both arms alternating –
+   experimental), push-up or *Automatic* (uploads and demo: squat or curl is recognised),
+   then *Live Camera*, *Upload Video* or *Demo Mode*. *Correct form guide* shows
+   the movement, a typical mistake and the checks. Profiles, workout groups,
+   warm-up reps, baseline size, confirmation length, pose model, camera index,
+   a phone camera address and resolution are under *Advanced settings*.
+2. **Get Ready (live):** the camera opens straight away as a **preview**: you
+   see yourself and the checks come from the live camera (camera connected,
+   pose model loaded, required joints visible, starting position, steady
+   tracking) while you take your place. Nothing is analysed yet. Countdown,
+   voice coach and the optional local recording (off by default — only with
+   the person's consent) can still be changed. *I'm ready* starts the
+   countdown; *Stop* closes the camera and saves nothing. An unused preview
+   closes after 10 minutes. The checks name missing joints and estimate the
+   side view, check the lighting (too dark / back light) and whether anyone else is in
+   the picture; the first press of *I'm ready* only warns while a check is not green.
+3. **Train:** large video, rep counter, starting-form status, a gauge with your
+   starting-form range and where the **last counted rep's deepest point**
+   landed, the live technique-check tally, one coach sentence and a symbol per
+   movement (W warm-up, B starting form, ✓ consistent, ~ possible change,
+   ! confirmed change, — not counted). *Finish set* ends it.
 4. **Results:** starting form vs. compared reps, a clickable rep strip, the
    observed pose of any rep next to (or over) the starting form, replay when
-   available, the verdict, technique checks, report/PDF/CSV and *Detailed
-   analysis*.
+   available, the verdict, technique checks, the tempo of the selected rep,
+   a comparison with the same profile's previous set and with a chosen reference
+   set, a rest timer with *Start next set* (live), report/PDF/CSV and *Detailed analysis*.
+   The video shows the measured angle as an arc.
 5. **Progress:** real workouts and demo sets kept apart, statistics,
-   achievements (real sets only), comparison of two sessions, delete.
-6. **Research:** detailed analysis and exports for any saved session.
+   achievements (real sets only), comparison of two sessions, the change across
+   the sets of a workout with a *Workout report (PDF)*, *Download all sessions (CSV)*, delete.
+6. **Research:** detailed analysis and exports for any saved session, with an
+   *On this page* bar to jump between sections.
 
 If the camera cannot be opened, the page says so, shows what was checked and
 offers Retry with another camera index, Upload Video or the demo.
@@ -165,9 +180,9 @@ Options: `--model lite|full|heavy`, `--baseline 3|5`, `--camera N`.
 | features | `geometry.py`, `exercises.py` | knee/hip/elbow angles, trunk lean, upper-arm drift; NaN instead of a crash when a point is missing |
 | side lock | `exercises.choose_side` | follows the most visible body side for the whole set |
 | movements | `reps.py` | hysteresis state machine on the main angle; incomplete, interrupted, too fast or too slow movements are kept with a reason, not counted; 101-point normalised movement curve |
-| baseline | `analysis.py`, `insights.py` | median of the first 3 (or 5) usable reps; tolerance = max(3 × 1.4826 × MAD, minimum, relative); unstable baselines are rejected |
+| baseline | `analysis.py`, `insights.py` | median of the first 3 (or 5) usable reps after the warm-up rep(s); tolerance = max(3 × 1.4826 × MAD, minimum, relative); baselines whose angle metrics vary too much are rejected (repetition time is informative only since 0.9.2) |
 | change | `analysis.py` | a movement deviates when a metric passes the tolerance in the "worse" direction or its curve RMSE exceeds the curve limit; a change is **confirmed** when the same metric deviates on 2 consecutive movements |
-| rules | `exercises.py` | squat: depth ≤ 110°, trunk lean ≤ 50°, full stand ≥ 160°; curl: peak flexion ≤ 60°, extension ≥ 150°, elbow drift ≤ 30°, trunk swing ≤ 15° |
+| rules | `exercises.py` | squat: depth ≤ 110°, trunk lean ≤ 50°, full stand ≥ 160°; curl: peak flexion ≤ 60°, extension ≥ 150°, elbow drift ≤ 30°, trunk swing ≤ 15°; push-up: depth ≤ 100°, lockout ≥ 155°, body line bend ≤ 20° (built-in values; `formcheck calibrate --apply` can replace them) |
 | speed | `performance.py` | processed FPS, frame time, analysis gaps; "slow" below 8 FPS, "too slow" below 2 frames per tracking-gap limit (0.7 s → 2.9 FPS) |
 | reports | `report.py`, `pdf_report.py` | HTML / PDF / CSV / JSON / PNG |
 
@@ -184,6 +199,13 @@ Options: `--model lite|full|heavy`, `--baseline 3|5`, `--camera N`.
 | `… experiment select experiment` | choose and freeze one configuration using calibration data only |
 | `… experiment test experiment` | evaluate the frozen configuration on the test split (once) |
 | `… experiment export-labels / import-labels experiment` | labels as `sets.csv` + `movements.csv` |
+| `python -m formcheck batch --input-dir videos -e auto` | analyse every video in a folder (e.g. a public dataset); each becomes a normal session |
+| `python -m formcheck calibrate --labels labels.csv -e squat [--apply]` | data-based check thresholds from labelled sets (balanced accuracy, leave-one-subject-out); `--apply` makes the app use the stable suggestions |
+| `python -m formcheck ml labels / train / predict` | experimental good/bad form classifier from labelled videos (leave-one-subject-out evaluation); shown on the Research page when a model exists |
+
+Public dataset with good/bad labels (CC BY 4.0, 26 subjects, side/front/diagonal phone
+videos incl. bodyweight squat and alternating dumbbell curl):
+https://data.mendeley.com/datasets/kgbb3yn47p/3 — steps in `RELEASE_FORMCHECK_1_2.md`.
 
 Rules built into the tools: an uncertain or undecided set is never counted as
 a correct "no change"; a metric with no data is reported as N/A, never 0;
@@ -194,8 +216,13 @@ procedure, scenarios S1–S12 and reporting rules: `EXPERIMENT_PROTOCOL.md`.
 
 ```bash
 python -m pytest -q          # unit, analysis, web and UI-asset tests; no camera or pose model needed
-python tools/browser_e2e.py  # 13 browser flows on the real app with a simulated camera (Playwright + Chromium)
-python tools/benchmark.py    # 180 generated sets → benchmark_v09.txt
+                             # (includes the browser-logic unit tests in tests/js when Node.js is installed)
+node --test tests/js/*.test.mjs   # the same browser-logic unit tests on their own
+python tools/browser_e2e.py  # 17 browser flows on the real app with a simulated camera (Playwright + Chromium),
+                             # including an automated accessibility audit
+python tools/benchmark.py    # 180 generated sets (v0.9.1 settings; identical to benchmark_v091.txt)
+python tools/benchmark.py 30 --warmup 1   # app default since 0.9.2 → benchmark_v092_warmup1.txt
+python tools/translation_review.py  # regenerate TRANSLATION_REVIEW.md / .csv for native-speaker review
 ```
 
 The tests cover the app flows (upload, live with early finish, demo, missing
@@ -212,8 +239,18 @@ automated tests, benchmark, Flask app in Chromium (upload/live flows with a
 simulated camera and simulated pose output, TR/EN, light/dark), HTML and PDF
 reports, the labelling tool in a browser, synthetic demos of both exercises.
 
-**Not verified:** a real webcam, real MediaPipe inference on a real person
-(the model file could not be downloaded in the build environment), Windows
+In 1.2–1.4 additionally: 199 automated tests, 17 browser flows, the benchmark
+(identical to v0.9.1 without warm-up) and the pose model loading and running
+on a frame. The first real webcam sessions (7 Dec 2026, in `results/`) showed
+the two problems fixed in 0.9.2 (see `RELEASE_FORMCHECK_1_2.md`).
+
+In 1.5: 120 real side-view gym videos (Mendeley exercise-quality dataset, squat / curl /
+push-up, good and bad) were analysed with the real pose model. This led to three tracking
+fixes and a reproducible evaluation tool: see `REAL_DATA_EVALUATION.md`
+(`python tools/real_data_eval.py --videos <folder> --cache .pose_cache`).
+
+**Not verified:** real MediaPipe inference on a recording of a person in this
+build environment, accuracy on real people, Windows
 and the `.bat` scripts, Python 3.11/3.12, macOS, and any accuracy on real
 people. These need the steps in `MANUAL_TEST_V07.md` and the experiment
 protocol on the target computer.
@@ -224,23 +261,39 @@ protocol on the target computer.
 2. Windows: `install_windows.bat` → `check_system.bat` (kamera testi) →
    `start_windows.bat`. Diğer sistemler: §2'deki komutlar.
 3. Uygulama İngilizce ve açık modda açılır. Sağ üstteki dil menüsünden **Türkçe**'yi
-   seç (tercih saklanır). Egzersizi seç, sonra **Canlı Kamera**, **Video Yükle** veya
-   **Demo Modu** ile başla. Görünüm menüsünden koyu mod ve 6 vurgu rengi seçilebilir.
-4. Kameraya **yandan** dur, tüm vücut görünsün. Hazırlık ekranındaki kontroller canlı
-   kameradan gelir; yan duruş ölçülmez, yalnızca önerilir. İşlem yavaşsa uygulama
+   seç (tercih saklanır). Egzersizi seç (squat, biceps curl ya da yüklenen video için
+   **Otomatik**), sonra **Canlı Kamera**, **Video Yükle** veya **Demo Modu** ile başla.
+   **Doğru form rehberi** hareketi, sık yapılan hatayı ve kontrolleri gösterir.
+   Görünüm menüsünden koyu mod ve 6 vurgu rengi seçilebilir.
+4. Kameraya **yandan** dur, tüm vücut görünsün. Canlı Kamera seçilince kamera hemen
+   **önizleme** olarak açılır: kendini görür, yerini alırken kontrolleri canlı izlersin;
+   bu sırada hiçbir şey analiz edilmez. Kontroller görünmeyen eklemi adıyla söyler
+   ("Görünmüyor: ayak bileği") ve yandan duruşu tahmin eder. Bir kontrol yeşil değilken
+   **Hazırım**'a ilk basış yalnızca uyarır; ikinci basış (**Yine de başla**) geri sayımı
+   başlatır. **Durdur** kamerayı kapatır ve hiçbir şey kaydetmez. İşlem yavaşsa uygulama
    bunu gösterir ve **Lite** modeli önerir. Kamera açılmazsa kamera numarası seçip
    tekrar deneyebilir, video yükleyebilir veya demoyu açabilirsin.
-5. Sonuçlar yüzde olarak değil sayı olarak verilir: "Tutarlı hareketler 6/9".
+5. Setin ilk tekrarı **ısınma** tekrarıdır (W); başlangıç formu sonraki 3 tekrardan
+   oluşur (Gelişmiş ayarlardan 0–2). Sonuçlar yüzde olarak değil sayı olarak verilir:
+   "Tutarlı hareketler 5/8". Sonuçta aynı profilin önceki setiyle karşılaştırma görünür.
+   Canlı setten sonra dinlenme sayacı ve **Sonraki seti başlat** vardır. Kontroller ışığı
+   (karanlık / ters ışık) ve kadrajdaki diğer kişileri de gösterir. İlerleme sayfasında
+   antrenmandaki setler arası değişim grafiği, **Antrenman raporu (PDF)** ve **Tüm oturumları
+   indir (CSV)** düğmesi var. İyi bir seti **Bu seti referansım yap** ile işaretlersen sonraki
+   setler onunla da karşılaştırılır. 1.4'te **şınav** eklendi (yandan çekim). Etiketli
+   videolarla eşikleri veriye göre önermek için: `python -m formcheck calibrate`. Telefonu kamera yapmak için Gelişmiş ayarlar → Telefon kamerası adresi.
    "10. tekrar (11. hareket)" ifadesi, arada sayılmayan bir hareket olduğunu
    gösterir.
 6. Deney için: `start_annotation_tool.bat` (etiketleme aracı) ve
-   `EXPERIMENT_PROTOCOL.md`.
+   `EXPERIMENT_PROTOCOL.md`. Hazır veri seti için: `python -m formcheck batch` ve
+   `python -m formcheck ml ...` (adımlar `RELEASE_FORMCHECK_1_2.md` içinde).
 7. Gerçek kamera, gerçek MediaPipe çıkarımı ve Windows bu sürümde test
    edilmedi; sentetik test sonuçları gerçek insan performansı değildir.
 
 ## Version history
 
-`RELEASE_V02.md` … `RELEASE_V09.md` describe each version. Older benchmark
+`RELEASE_V02.md` … `RELEASE_V09.md`, `RELEASE_V091.md` and
+`RELEASE_FORMCHECK_1_0.md` … `RELEASE_FORMCHECK_1_6.md` describe each version. Older benchmark
 files (`benchmark_v02.txt`, `benchmark_v07.txt`) are historical results.
 
 ## v0.9.1 research validity fixes

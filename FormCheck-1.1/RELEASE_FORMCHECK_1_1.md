@@ -1,23 +1,93 @@
-# FormCheck 1.1 — Reliability & experience update
+# FormCheck interface 1.1 (on the v0.9.1 analysis engine)
 
-UI release 1.1, keeping the v0.9.1 analysis engine and its scientific rules. The original archive is not modified. All eight languages and six accent colors, Light/Dark/System modes, privacy/consent rules and independent blinded lab are retained.
+Improvements after the 1.0 delivery. The analysis is **unchanged**: same code,
+same default parameters, analysis version `0.9.1`, and `tools/benchmark.py`
+output is identical to `benchmark_v091.txt`. Real-person testing is left for
+the end, as agreed; nothing here claims accuracy on real people.
 
-## Reliability fixes
-- An unexpected camera read failure after a successful frame now ends the job with `camera_disconnected`, not a successful finish. Available partial results are archived, flagged in Progress/Research and English/Turkish reports, and excluded from completed-set statistics and achievements. A read blocked indefinitely by the camera driver is not solved by this change.
-- Progress totals follow profile, workout, exercise, source and date filters. Failed zero-rep records and interrupted sets stay visible but are excluded from completed totals. Achievements are calculated for the selected real profile only; no aggregated or demo awards.
-- History exposes the actual archive file inventory. Research export links only offer the CSV files that exist. The history bead cache stores attempt data rather than translated HTML.
-- Backend live compared-count is independent of the bounded recent-event list. The peak-range visualization no longer implies that the instantaneous angle is a live pass/fail score.
-- Status polling displays a reconnecting warning on failure, uses a five-second fetch timeout and clears the warning after recovery.
+## What changed
 
-## Experience
-- Optional four-step first-visit quick guide; skip or reopen from Help.
-- Native fullscreen workout when supported by the browser, large rep count, accessible finish button and live voice toggle.
-- Profile/exercise/date-filtered activity and recording-quality charts from actual history. Tracking quality is not a technique score.
-- Shared video replay speed selector (0.5×, 0.75×, 1×), where a replay is available. Existing measured side-by-side/overlay comparison is preserved.
-- Refined achievement artwork with earned markers; respects reduced-motion preferences. No extra rep targets or artificial fitness scores.
-- All new user-facing messages translated in eight locale files; translations need native-speaker review.
+### Camera preview before "I'm ready"
+* Choosing *Live Camera → Continue to setup* opens the camera at once in a new
+  job state **`preview`**. The setup checks are measured from the live camera
+  while the person takes their place, and the stream shows the skeleton.
+  **No frame is analysed** in the preview: the starting form cannot be built
+  from someone walking into place.
+* *I'm ready* calls the new `POST /api/release/<job_id>` (fields `countdown`,
+  `save_replay`); only then does the countdown start. Countdown and recording
+  consent stay editable until that moment. Invalid numbers (`nan`, text) are
+  refused with 400; releasing a job that is not in preview gives 409.
+* *Stop* during the preview → state **`cancelled`**: the camera is released and
+  the session folder is removed, so no empty session appears in Progress.
+  Leaving the Workout view does the same. An unused preview closes after
+  **10 minutes** (`preview_timeout`, shown to the user).
+* `/api/start` without `preview=1` behaves exactly as before (CLI, tests).
 
-## Distribution and limitations
-This is a clean release: previous results, profile database, `.git`, virtual environment and temporary files are not included. The full pose model is included; other variants may require internet to download. Exact Windows dependency pins, an offline dependency bundle, native Windows installer, and human-subject validation are not provided. Existing installation scripts and working model/camera fallback corrections are preserved.
+### Live gauge: last rep's deepest point
+* The marker now shows where the **last counted rep's deepest point** landed
+  (`status.last_rep_primary`), against the starting-form range
+  (`baseline_primary`, median ± threshold of the same metric). The live angle
+  is shown as text only. Text: "Rep 4: deepest point 42° · inside your
+  starting-form range (31–51°)". The gauge is not the verdict; the bead colour
+  still comes from the full analysis.
 
-See `TEST_RESULTS_1_1.txt` for executed checks and environment limitations. Full Flask/MediaPipe webcam, real audio, physical devices and Windows batch validation remain necessary.
+### Readable pose drawings
+* Joint names at every observed point, the measured joint with its angle
+  ("elbow 43°"), labels placed where they cross the fewest lines.
+* Thicker torso; a floor line under the squat; a disc at the curl wrist for the
+  dumbbell. Both aids are named as drawing aids under the drawing — the
+  dumbbell itself is not detected.
+
+### Reports in FormCheck style
+* HTML (English and Turkish) and PDF reports share the app's Light Mode colours
+  and a FormCheck header with the academic title; the result card's accent
+  follows the verdict (red for a confirmed change). Chart markers use the same
+  semantic colours as the beads. **Content, numbers and wording unchanged.**
+
+### Research page
+* *On this page* bar (sticky) built from the sections actually shown, with the
+  current section highlighted.
+
+### Documentation
+* `DESIGN_DECISIONS.md`: every product/interface decision with its value,
+  reason and location (Clear Capture 95 % + no gaps, 3-day routine, preview
+  limit, gauge semantics, voice on state changes, no side-view check, …).
+* `TRANSLATION_REVIEW.md` + `.csv`, generated by
+  `tools/translation_review.py`: reviewer rules, a glossary of key terms in all
+  8 languages, and every text side by side with comment columns. Generating it
+  found three places where the new texts used a different word than the
+  glossary (de, pl, it); fixed.
+
+### Accessibility and tests
+* Automated accessibility audit in `tools/browser_e2e.py` (Chromium's computed
+  accessibility tree): 31 page states in English, Turkish and Polish. It found
+  and we fixed: the Appearance button had no name on phones, heading levels
+  jumped on Train and Research, the camera images had no text alternative.
+* 24 JavaScript unit tests (`tests/js/ui_logic.test.mjs`, Node's built-in test
+  runner) on the real `fc-core.js`, `fc-progress.js`, `fc-analysis.js`;
+  `tests/test_js_unit.py` runs them from pytest (skipped when Node is missing).
+  A deliberate break of the Clear Capture threshold and the routine rule makes
+  three of them fail, so they do guard those rules.
+* New: `tests/test_preview.py` (6 tests: hold until release, cancel saves
+  nothing and frees the camera, release refused for wrong jobs, bad numbers,
+  timeout, non-preview unchanged).
+
+## Verification of this version
+
+| Check | Result |
+|---|---|
+| `python -m pytest -q` | 155 passed |
+| `node --test tests/js/*.test.mjs` | 24 passed |
+| `python tools/browser_e2e.py` | 14 flows passed (simulated camera and pose model, real Flask app, Chromium) |
+| `python tools/benchmark.py` vs `benchmark_v091.txt` | identical |
+
+## Still not verified
+
+* A real webcam and real MediaPipe inference on a real person (the agreed
+  final step), and the preview with a real camera on Windows.
+* Firefox, Safari and real phones (only Chromium at phone width).
+* A screen reader (NVDA/VoiceOver): the audit checks names and structure, not
+  the spoken experience.
+* Native-speaker review of de, es, fr, it, pt, pl (material prepared in
+  `TRANSLATION_REVIEW.*`).
+* Real text-to-speech voices (the test browser has none installed).

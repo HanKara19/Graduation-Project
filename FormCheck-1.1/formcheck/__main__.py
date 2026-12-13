@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import datetime as dt
 import sys
 import time
@@ -51,7 +52,10 @@ def run_capture(args, source_name: str) -> int:
 
     spec = get_exercise(args.exercise)
     is_cam = source_name == "live"
-    cap = cv2.VideoCapture(int(args.camera) if is_cam else args.input)
+    cam = args.camera
+    if is_cam and str(cam).isdigit():
+        cam = int(cam)   # otherwise a phone camera stream address (v1.2)
+    cap = cv2.VideoCapture(cam if is_cam else args.input)
     if not cap.isOpened():
         print(f"Could not open {'camera ' + str(args.camera) if is_cam else args.input}")
         cap.release()
@@ -62,7 +66,7 @@ def run_capture(args, source_name: str) -> int:
     fps = valid_fps(cap.get(cv2.CAP_PROP_FPS))
     clock = VideoClock(fps)
 
-    session = Session(spec, baseline_reps=args.baseline, side=args.side)
+    session = Session(spec, baseline_reps=args.baseline, side=args.side, warmup=args.warmup)
     out_dir = _out_dir(args.out, spec.name, source_name)
     out_dir.mkdir(parents=True, exist_ok=True)
     writer = None
@@ -101,7 +105,7 @@ def run_capture(args, source_name: str) -> int:
                     from .draw import draw_skeleton
                     draw_skeleton(draw, lm, None)
                 else:
-                    for rep, ev in session.feed(t - countdown, lm):
+                    for rep, ev in session.feed(t - countdown, lm, getattr(pose, "last_world", None)):
                         print(f"[{t:6.1f}s] {ev}")
                     draw = frame.copy()
                     session.render(draw, lm)
@@ -147,7 +151,7 @@ def run_demo(args) -> int:
                           partial_before_rep=args.partial_before, outlier_rep=args.outlier,
                           dropout_prob=args.dropout, seed=args.seed)
     frames, truth = generate(cfg)
-    session = Session(spec, baseline_reps=args.baseline)
+    session = Session(spec, baseline_reps=args.baseline, warmup=args.warmup)
     out_dir = _out_dir(args.out, spec.name, "demo")
     out_dir.mkdir(parents=True, exist_ok=True)
     writer = None
@@ -238,6 +242,8 @@ def main(argv=None) -> int:
     def common(sp):
         sp.add_argument("--exercise", "-e", default="squat", help="squat | curl")
         sp.add_argument("--baseline", type=int, default=3, help="number of early reps used as personal reference")
+        sp.add_argument("--warmup", type=int, default=1, choices=[0, 1, 2],
+                        help="first usable reps treated as warm-up (not part of the reference); v0.9.1 behaviour = 0")
         sp.add_argument("--out", default="results", help="output folder")
         sp.add_argument("--save-video", action="store_true", help="also save an annotated video")
 
@@ -278,6 +284,31 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default="results")
     ap.add_argument("--no-browser", action="store_true")
 
+    bt = sub.add_parser("batch", help="analyse every video in a folder (e.g. a public dataset); results appear in the app")
+    bt.add_argument("--input-dir", required=True)
+    bt.add_argument("--exercise", "-e", default="auto", help="squat | curl | auto")
+    bt.add_argument("--out", default="results")
+    bt.add_argument("--model", default="full", choices=["lite", "full", "heavy"])
+    bt.add_argument("--baseline", type=int, default=3)
+    bt.add_argument("--warmup", type=int, default=1, choices=[0, 1, 2])
+
+    cb = sub.add_parser("calibrate", help="research: suggest check thresholds from labelled sets (good/bad)")
+    cb.add_argument("--results", default="results"); cb.add_argument("--labels", required=True)
+    cb.add_argument("--exercise", "-e", required=True, choices=["squat", "curl", "pushup"])
+    cb.add_argument("--out", default="models", help="where reports (and with --apply the thresholds) are written")
+    cb.add_argument("--apply", action="store_true", help="write the stable suggestions; the app uses them from its next start")
+
+    mlp = sub.add_parser("ml", help="research: experimental good/bad form classifier from labelled videos")
+    mls = mlp.add_subparsers(dest="ml_cmd", required=True)
+    m1 = mls.add_parser("labels", help="write labels.csv with guessed good/bad labels and subject ids (review it!)")
+    m1.add_argument("--results", default="results"); m1.add_argument("--out", default="labels.csv")
+    m1.add_argument("--exercise", "-e", default=None, choices=["squat", "curl", "pushup"])
+    m2 = mls.add_parser("train", help="train and cross-validate the classifier")
+    m2.add_argument("--results", default="results"); m2.add_argument("--labels", required=True)
+    m2.add_argument("--exercise", "-e", required=True, choices=["squat", "curl", "pushup"]); m2.add_argument("--model-out", default=None)
+    m3 = mls.add_parser("predict", help="predict good/bad for one session folder")
+    m3.add_argument("--model", required=True); m3.add_argument("--session", required=True)
+
     lb = sub.add_parser("lab", help="research: blind annotation tool for an experiment folder")
     lb.add_argument("--dir", required=True, help="experiment folder (created if missing)")
     lb.add_argument("--port", type=int, default=5001)
@@ -303,6 +334,37 @@ def main(argv=None) -> int:
     dr.add_argument("--no-download", action="store_true", help="only check whether the model file exists")
 
     args = p.parse_args(argv)
+    if args.cmd == "calibrate":
+        from .research.calibrate import format_report, run as run_calibration
+        r = run_calibration(Path(args.results), Path(args.labels), args.exercise, Path(args.out), apply=args.apply)
+        print(format_report(r))
+        if args.apply:
+            print(f"Applied: {r.get('applied') or 'nothing (no stable suggestion)'} -> {args.out}/calibration_{args.exercise}.json")
+        return 0
+    if args.cmd in ("live", "video", "demo", "batch"):
+        from .exercises import apply_calibration
+        from .pose import DEFAULT_MODEL_DIR
+        apply_calibration(DEFAULT_MODEL_DIR)
+    if args.cmd == "batch":
+        from .research.runner import batch
+        done, failed = batch(Path(args.input_dir), args.exercise, Path(args.out), model=args.model,
+                             baseline=args.baseline, warmup=args.warmup)
+        print(f"{len(done)} analysed, {len(failed)} failed. Open the app (Progress / Research) to see them.")
+        return 0 if done or not failed else 1
+    if args.cmd == "ml":
+        from .research import ml
+        if args.ml_cmd == "labels":
+            n = ml.write_label_template(Path(args.results), Path(args.out), args.exercise)
+            print(f"{n} sessions written to {args.out}. Check every label and subject before training.")
+            return 0
+        if args.ml_cmd == "train":
+            out = Path(args.model_out or f"models/ml_{args.exercise}.json")
+            report = ml.train(Path(args.results), Path(args.labels), args.exercise, out)
+            print(ml.format_report(report) + f"Model: {out}")
+            return 0
+        res = ml.predict(Path(args.model), Path(args.session))
+        print(json.dumps(res, indent=2) if res else "Too few counted repetitions for a prediction.")
+        return 0
     if args.cmd == "lab":
         from .research.labapp import run_lab
         run_lab(args.dir, port=args.port, open_browser=not args.no_browser)

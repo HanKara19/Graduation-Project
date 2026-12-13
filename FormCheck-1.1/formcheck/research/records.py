@@ -30,6 +30,7 @@ def records_to_json(reps) -> List[Dict]:
             "metrics": {k: _num(v) for k, v in r.metrics.items()},
             "metric_coverage": {k: float(v) for k, v in r.metric_coverage.items()},
             "curve": [None if c is None or not math.isfinite(c) else float(c) for c in r.curve],
+            "extra": {k: _num(v) for k, v in (r.extra or {}).items()},
         })
     return out
 
@@ -49,6 +50,6 @@ def load_records(result_dir: Path) -> List[RepRecord]:
                       metrics={k: (math.nan if v is None else v) for k, v in a["metrics"].items()},
                       frames=a["frames"], missing_frames=a["missing_frames"], reason=a.get("reason", ""),
                       attempt_id=a["attempt_id"], curve=list(a.get("curve") or []),
-                      metric_coverage=dict(a.get("metric_coverage") or {}))
+                      metric_coverage=dict(a.get("metric_coverage") or {}), extra=dict(a.get("extra") or {}))
         reps.append(r)
     return reps

@@ -31,9 +31,30 @@ ALLOWED_VIDEO = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}
 PAGE_FILE = Path(__file__).resolve().parent / "web" / "index.html"
 
 
-def create_app(out_base: str = "results", model: str = "full", camera: int = 0) -> Flask:
+CAMERA_URL_SCHEMES = ("http://", "https://", "rtsp://")
+
+
+def parse_camera(index, url=""):
+    """A camera is either a device index 0-9 or (v1.2) the stream address of a
+    phone camera app such as IP Webcam or DroidCam (http/https/rtsp only)."""
+    url = (url or "").strip()
+    if url:
+        if len(url) > 300 or not url.lower().startswith(CAMERA_URL_SCHEMES) or any(c.isspace() for c in url):
+            raise ValueError("Invalid camera address")
+        return url
+    device = int(index)
+    if not 0 <= device <= 9:
+        raise ValueError("Invalid camera index")
+    return device
+
+
+def create_app(out_base: str = "results", model: str = "full", camera: int = 0, calibration_dir=None) -> Flask:
     # Shared UI assets (theme tokens, scripts, language files) are local files: no CDN.
     app = Flask(__name__, static_folder=str(PAGE_FILE.parent / "static"), static_url_path="/static")
+    # Calibrated check thresholds (1.4), if `formcheck calibrate --apply` wrote any; else built-in values.
+    from .exercises import apply_calibration
+    from .pose import DEFAULT_MODEL_DIR
+    apply_calibration(calibration_dir or DEFAULT_MODEL_DIR)
     app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 1 GB
     out_base_path = Path(out_base).resolve()
     upload_dir = out_base_path / "uploads"
@@ -42,7 +63,11 @@ def create_app(out_base: str = "results", model: str = "full", camera: int = 0) 
     archive_lock = threading.Lock()
 
     def completed_rows():
+        from .history import load_references
+        refs = set(load_references(out_base_path).values())
         rows = history_entries(out_base_path)
+        for r in rows:
+            r["is_reference"] = r["id"] in refs
         return [r for r in rows if (j := jobs.get(r["id"].rsplit("_", 1)[-1])) is None or j.state == "done"]
 
     @app.before_request
@@ -97,6 +122,64 @@ def create_app(out_base: str = "results", model: str = "full", camera: int = 0) 
     def history():
         return jsonify(sessions=completed_rows())
 
+    @app.get("/api/history.csv")
+    def history_csv_export():
+        from .history import history_csv
+        body = history_csv(completed_rows())
+        return Response(body, mimetype="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": "attachment; filename=formcheck_sessions.csv"})
+
+    @app.get("/api/personal/<session_id>")
+    def personal(session_id):
+        from .history import personal_comparison
+        if archived_directory(out_base_path, session_id) is None:
+            abort(404)
+        res = personal_comparison(out_base_path, session_id)
+        if res is None:
+            abort(404)
+        return jsonify(res)
+
+    @app.get("/api/reference/<session_id>")
+    def reference_get(session_id):
+        from .history import reference_comparison
+        if archived_directory(out_base_path, session_id) is None:
+            abort(404)
+        res = reference_comparison(out_base_path, session_id)
+        if res is None:
+            abort(404)
+        return jsonify(res)
+
+    @app.post("/api/reference/<session_id>")
+    def reference_set(session_id):
+        from .history import set_reference
+        if archived_directory(out_base_path, session_id) is None:
+            abort(404)
+        try:
+            set_reference(out_base_path, session_id, request.form.get("on", "1") == "1")
+        except KeyError:
+            abort(404)
+        except ValueError as exc:
+            return jsonify(error=str(exc), code="not_allowed"), 400
+        return jsonify(ok=True)
+
+    @app.get("/api/workout_report/<workout_id>.pdf")
+    def workout_report(workout_id):
+        from .workout_report import create_workout_pdf
+        if not workout_id.isalnum() and not all(c.isalnum() or c in "-_" for c in workout_id):
+            abort(404)
+        lang = "tr" if request.args.get("lang") == "tr" else "en"
+        try:
+            pdf = create_workout_pdf(out_base_path, workout_id, lang)
+        except KeyError:
+            abort(404)
+        name = f"formcheck_workout_{'rapor' if lang == 'tr' else 'report'}.pdf"
+        return Response(pdf, mimetype="application/pdf", headers={"Content-Disposition": f"attachment; filename={name}"})
+
+    @app.get("/api/rules")
+    def rules():
+        from .exercises import CALIBRATION, rule_thresholds
+        return jsonify(thresholds=rule_thresholds(), calibration=CALIBRATION)
+
     @app.get("/api/compare")
     def compare():
         try:
@@ -127,6 +210,24 @@ def create_app(out_base: str = "results", model: str = "full", camera: int = 0) 
             jobs.remove(job_id)
         return jsonify(ok=True)
 
+    @app.get("/api/ml/<session_id>")
+    def ml_prediction(session_id):
+        """Experimental good/bad form estimate (1.2) if a model was trained with `formcheck ml train`."""
+        from .pose import DEFAULT_MODEL_DIR
+        from .research.ml import predict
+        path = archived_directory(out_base_path, session_id)
+        if path is None:
+            abort(404)
+        exercise = session_id.split("_")[1]
+        model_file = Path(app.config.get("ML_MODEL_DIR") or DEFAULT_MODEL_DIR) / f"ml_{exercise}.json"
+        if not model_file.is_file():
+            return jsonify(available=False, reason="no_model")
+        try:
+            res = predict(model_file, path)
+        except (OSError, ValueError, KeyError):
+            return jsonify(available=False, reason="error")
+        return jsonify(available=res is not None, reason=None if res else "too_few_reps", **(res or {}))
+
     @app.get("/archive/<session_id>/<name>")
     def archive(session_id, name):
         path = archived_directory(out_base_path, session_id)
@@ -141,10 +242,16 @@ def create_app(out_base: str = "results", model: str = "full", camera: int = 0) 
     def start():
         kind = request.form.get("kind", "demo")
         exercise = request.form.get("exercise", "squat")
-        try:
-            exercise = get_exercise(exercise).name
-        except ValueError as exc:
-            return jsonify(error=str(exc), code="bad_exercise"), 400
+        if exercise == "auto":
+            # Automatic recognition (1.2) needs movement before the analysis can start,
+            # which the live starting-position check cannot wait for: uploads and demo only.
+            if kind == "live":
+                return jsonify(error="Automatic recognition works for uploaded videos and the demo.", code="auto_live"), 400
+        else:
+            try:
+                exercise = get_exercise(exercise).name
+            except ValueError as exc:
+                return jsonify(error=str(exc), code="bad_exercise"), 400
         try:
             baseline = max(2, min(6, int(request.form.get("baseline", 3))))
             raw_countdown = float(request.form.get("countdown", 5))
@@ -152,10 +259,14 @@ def create_app(out_base: str = "results", model: str = "full", camera: int = 0) 
                 raise ValueError("Invalid countdown")
             countdown = max(0.0, min(15.0, raw_countdown))
             persistence = int(request.form.get("persistence", 2))
-            device = int(request.form.get("camera", camera))
+            warmup = int(request.form.get("warmup", 1))
+            arms = request.form.get("arms", "one")
+            if arms not in ("one", "both"):
+                raise ValueError("Invalid arms")
+            device = parse_camera(request.form.get("camera", camera), request.form.get("camera_url", ""))
             resolution = request.form.get("resolution", "1280x720")
             chosen_model = request.form.get("model", model)
-            if persistence not in (2, 3) or not 0 <= device <= 9 or resolution not in ("640x480", "1280x720", "1920x1080") or chosen_model not in ("lite", "full", "heavy"):
+            if persistence not in (2, 3) or warmup not in (0, 1, 2) or resolution not in ("640x480", "1280x720", "1920x1080") or chosen_model not in ("lite", "full", "heavy"):
                 raise ValueError("Invalid setting")
             width, height = map(int, resolution.split("x"))
         except ValueError:
@@ -174,15 +285,16 @@ def create_app(out_base: str = "results", model: str = "full", camera: int = 0) 
             path = upload_dir / f"{uuid.uuid4().hex[:12]}{ext}"
             f.save(path)
             job = Job("upload", exercise, out_base_path, video_path=path, baseline=baseline, model=chosen_model, persistence=persistence,
-                      original_name=Path(f.filename).name)
+                      original_name=Path(f.filename).name, warmup=warmup, arms=arms)
         elif kind == "live":
             if jobs.active_camera_job() is not None:
                 return jsonify(error="The camera is already recording a set. Finish it first.",
                                code="camera_busy"), 409
             job = Job("live", exercise, out_base_path, camera=device, countdown=countdown, baseline=baseline,
-                      model=chosen_model, persistence=persistence, resolution=(width,height), save_replay=request.form.get("save_replay") == "1")
+                      model=chosen_model, persistence=persistence, resolution=(width,height), save_replay=request.form.get("save_replay") == "1",
+                      preview=request.form.get("preview") == "1", warmup=warmup, arms=arms)
         elif kind == "demo":
-            job = Job("demo", exercise, out_base_path, baseline=baseline, persistence=persistence)
+            job = Job("demo", exercise, out_base_path, baseline=baseline, persistence=persistence, warmup=warmup, arms=arms)
         else:
             return jsonify(error="Unknown mode.", code="bad_mode"), 400
         try:
@@ -217,6 +329,24 @@ def create_app(out_base: str = "results", model: str = "full", camera: int = 0) 
         _job(job_id).stop()
         return jsonify(ok=True)
 
+    @app.post("/api/release/<job_id>")
+    def release(job_id):
+        # Ends a live preview: "I'm ready". Countdown and recording consent may be set here.
+        job = _job(job_id)
+        try:
+            raw = request.form.get("countdown")
+            countdown = None if raw is None else float(raw)
+            if countdown is not None:
+                if not math.isfinite(countdown):   # check before clamping: min/max would hide NaN
+                    raise ValueError
+                countdown = max(0.0, min(15.0, countdown))
+        except ValueError:
+            return jsonify(error="Invalid number.", code="bad_number"), 400
+        save = request.form.get("save_replay")
+        if not job.release(countdown, None if save is None else save == "1"):
+            return jsonify(error="This job is not waiting in preview.", code="not_preview"), 409
+        return jsonify(ok=True)
+
     @app.get("/stream/<job_id>")
     def stream(job_id):
         job = _job(job_id)
@@ -241,9 +371,10 @@ def create_app(out_base: str = "results", model: str = "full", camera: int = 0) 
     @app.get("/results/<job_id>/<path:name>")
     def results(job_id, name):
         job = _job(job_id)
-        if job.state != "done" or name not in ARCHIVE_FILES | {"trend.png", "angle_timeline.png"} or (job.out_dir / name).is_symlink():
+        folder = job.dir_for(job_id)
+        if job.state != "done" or name not in ARCHIVE_FILES | {"trend.png", "angle_timeline.png"} or (folder / name).is_symlink():
             abort(404)
-        return send_from_directory(job.out_dir, name)
+        return send_from_directory(folder, name)
 
     @app.get("/report/<job_id>")
     def report(job_id):

@@ -19,14 +19,16 @@
   </section>
   <p class="note" id="rsState" role="status" hidden></p>
 
+  <nav class="toc" id="rsToc" data-i18n-attr="aria-label:rs.nav" hidden><ul></ul></nav>
+
   <div id="rsBody" class="stack" hidden>
-    <p class="note warn" id="rsInterrupted" data-i18n="new.partialSaved" hidden></p>
-    <div class="split">
+    <h2 class="sr-only" id="rsSummaryHead" data-i18n="rs.navSummary"></h2>
+    <div class="split" id="rsSummary">
       <div class="main stack">
         <div class="grid g4" id="rsTiles"></div>
         <section class="card stack tight" id="rsReplay" hidden><h2 data-i18n="replay.title"></h2><p class="help" data-i18n="replay.savedNote"></p><video id="rsVideo" controls playsinline preload="metadata" style="width:100%;max-height:340px;background:#000;border-radius:14px"></video><div class="row"><button type="button" class="btn secondary" id="rsPlay"></button><span class="help" id="rsMsg" role="status"></span></div></section>
       </div>
-      <aside class="side stack"><div id="rsVerdict"></div><section class="card stack tight"><h3 data-i18n="rules.title"></h3><div id="rsRules"></div></section></aside>
+      <aside class="side stack"><div id="rsVerdict"></div><section class="card stack tight"><h3 id="rsRulesHead" data-i18n="rules.title"></h3><div id="rsRules"></div></section><section class="card stack tight" aria-labelledby="rsRefHead"><h3 id="rsRefHead" data-i18n="ref.title"></h3><div id="rsRef"></div></section><section class="card stack tight" aria-labelledby="rsPersHead"><h3 id="rsPersHead" data-i18n="pers.title"></h3><div id="rsPersonal"></div></section><section class="card stack tight" aria-labelledby="rsMlHead"><h3 id="rsMlHead" data-i18n="ml.title"></h3><div id="rsMl"></div><p class="help" data-i18n="ml.note"></p></section></aside>
     </div>
     <section aria-labelledby="explHead" class="stack"><h2 id="explHead" data-i18n="res.detailed"></h2><div id="explorer" class="stack"></div></section>
   </div>
@@ -43,7 +45,7 @@
   </section>
   <p class="note" data-i18n="rs.labNote"></p>
 </main>
-<footer class="fc-foot"><span data-i18n="foot.disclaimer"></span><span>Personalized Exercise Technique Consistency Analysis · ESOF433 · Group 10</span></footer>
+<footer class="fc-foot"><span data-i18n="foot.disclaimer"></span><span>Personalized Exercise Technique Consistency Analysis · İstanbul Nişantaşı University · ESOF433 · Group 10</span></footer>
 
 <script src="/static/fc-core.js"></script>
 <script src="/static/fc-analysis.js"></script>
@@ -58,20 +60,19 @@ function dateText(iso) { const d = new Date(iso); return isNaN(d) ? String(iso |
 function state(msgKey) { $("rsState").hidden = !msgKey; if (msgKey) $("rsState").textContent = t(msgKey); }
 function renderPicker() {
   const sel = $("sessionPick"), v = sel.value;
-  sel.replaceChildren(...sessions.map(r => new Option(FA.exName(r.exercise) + " · " + t("src." + r.mode) + " · " + dateText(r.created) + (r.counted != null ? " · " + t("rs.reps", { n: r.counted }) : ""), r.id)));
+  sel.replaceChildren(...sessions.map(r => new Option(FA.exLabel(r) + " · " + t("src." + r.mode) + " · " + dateText(r.created) + (r.counted != null ? " · " + t("rs.reps", { n: r.counted }) : ""), r.id)));
   if (v && sessions.some(r => r.id === v)) sel.value = v;
 }
 function renderExports(row) {
   if (!row) { $("exports").innerHTML = ""; return; }
   const base = "/archive/" + encodeURIComponent(row.id) + "/", rl = FC.reportLang();
   const links = [[base + (rl === "tr" && row.has_tr ? "report_tr.html" : "report.html"), t("res.report"), false], row.has_pdf ? [base + (rl === "tr" && row.has_pdf_tr ? "report_tr.pdf" : "report.pdf"), "PDF", true] : null,
-    row.available_files?.includes("reps.csv") ? [base + "reps.csv", "reps.csv", true] : null, row.available_files?.includes("frames.csv") ? [base + "frames.csv", "frames.csv", true] : null, [base + "summary.json", "summary.json", false], row.has_details ? [base + "details.json", "details.json", false] : null].filter(Boolean);
+    [base + "reps.csv", "reps.csv", true], [base + "frames.csv", "frames.csv", true], [base + "summary.json", "summary.json", false], row.has_details ? [base + "details.json", "details.json", false] : null].filter(Boolean);
   $("exports").innerHTML = links.map(([href, label, dl]) => '<a class="btn secondary" href="' + href + '"' + (dl ? " download" : ' target="_blank" rel="noopener"') + ">" + esc(label) + "</a>").join("") +
     (FC.REPORT_LANGS.includes(FC.prefs.lang) ? "" : '<span class="help">' + esc(t("res.reportEnglish")) + "</span>");
 }
 function renderSession() {
   const s = current; if (!s) return;
-  $("rsInterrupted").hidden = !sessions.find(r=>r.id===s.id)?.interrupted;
   const R = s.result, D = R.details, C = D && D.insights && D.insights.consistency;
   const tile = (v, k) => '<div class="tile"><b>' + esc(v) + "</b><span>" + esc(k) + "</span></div>";
   $("rsTiles").innerHTML = tile(R.counted ?? "—", t("prog.f.reps")) + tile(FA.verdict(s).baseline, t("res.tileBaseline")) + tile(C && C.assessed ? C.consistent + "/" + C.assessed : "—", t("res.tileConsistent")) + tile(C && C.assessed ? C.deviating + "/" + C.assessed : "—", t("res.tileDeviating"));
@@ -81,6 +82,24 @@ function renderSession() {
     if (!explorer || explorer.s !== s) explorer = new FA.Explorer($("explorer"), s, { onSelect: renderReplay }); else explorer.render();
   } else { explorer = null; $("explorer").innerHTML = '<p class="note">' + esc(t(D ? "res.noAttempts" : "rs.noDetails")) + "</p>"; }
   renderReplay();
+  renderMl();
+}
+let mlInfo = null, persInfo = null, refInfo = null;
+function loadRef(id) {
+  fetch("/api/reference/" + encodeURIComponent(id), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => { if (current && current.id === id) { refInfo = j; renderMl(); } }).catch(() => {});
+}
+function renderMl() {
+  $("rsPersonal").innerHTML = current ? FA.personalHtml(persInfo, current.exercise) : "";
+  $("rsRef").innerHTML = current ? FA.referenceHtml(refInfo, current.exercise) : "";
+  $("rsRef").querySelectorAll("[data-ref-action]").forEach(b => b.onclick = async () => {
+    const id = current.id, fd = new FormData(); fd.append("on", b.dataset.refAction === "make" ? "1" : "0"); b.disabled = true;
+    try { await fetch("/api/reference/" + encodeURIComponent(id), { method: "POST", body: fd }); } catch (e) {}
+    loadRef(id);
+  });
+  const m = mlInfo;
+  if (!m) { $("rsMl").innerHTML = ""; return; }
+  if (!m.available) { $("rsMl").innerHTML = '<p class="help">' + esc(t(m.reason === "too_few_reps" ? "ml.few" : "ml.none")) + "</p>"; return; }
+  $("rsMl").innerHTML = "<b>" + esc(t("ml.result", { p: FC.pct(m.p_bad) })) + '</b><p class="help">' + esc(t("ml.model", { n: m.sets, how: m.evaluation, a: m.cv_accuracy == null ? "—" : FC.pct(m.cv_accuracy), b: FC.pct(m.majority_class_accuracy) })) + "</p>";
 }
 function renderReplay() {
   const s = current, D = s && s.result.details;
@@ -98,7 +117,10 @@ async function open(id) {
     const summary = await sr.json();
     let details = null;
     if (row.has_details) { const dr = await fetch(base + "details.json"); if (dr.ok) details = await dr.json(); }
-    current = FA.fromArchive(row, summary, details); explorer = null;
+    current = FA.fromArchive(row, summary, details); explorer = null; mlInfo = null; persInfo = null;
+    fetch("/api/personal/" + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).then(j => { if (current && current.id === id) { persInfo = j; renderMl(); } }).catch(() => {});
+    loadRef(id);
+    fetch("/api/ml/" + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).then(j => { if (current && current.id === id) { mlInfo = j; renderMl(); } }).catch(() => {});
     history.replaceState(null, "", "/research?session=" + encodeURIComponent(id));
     state(null); $("rsBody").hidden = false; renderSession();
   } catch (e) { state("rs.loadError"); }
@@ -121,6 +143,40 @@ async function boot() {
   const hit = sessions.find(r => r.id === want) || (jobId && sessions.find(r => r.id.endsWith("_" + jobId))) || sessions[0];
   open(hit.id);
 }
+// ---------------------------------------------------------------- "On this page" section navigation
+// Built from the sections actually shown (replay and explorer panels depend on the session), so every link has a target.
+function tocTargets() {
+  const list = [[$("rsSummary"), t("rs.navSummary")], [$("rsRulesHead"), t("rules.title")]];
+  if (!$("rsReplay").hidden) list.push([$("rsReplay"), t("replay.title")]);
+  list.push([$("explHead"), t("res.detailed")]);
+  document.querySelectorAll("#explorer section > h3").forEach(h => list.push([h, h.textContent]));
+  list.push([$("setHead"), t("rs.settings")]);
+  return list;
+}
+let tocTimer = null;
+function buildToc() {
+  const nav = $("rsToc");
+  nav.hidden = $("rsBody").hidden;
+  if (nav.hidden) return;
+  const items = tocTargets();
+  items.forEach(([el], i) => { el.id = el.id || "rs-sec-" + i; el.dataset.toc = "1"; });
+  nav.querySelector("ul").innerHTML = '<li class="toc-label" aria-hidden="true">' + esc(t("rs.nav")) + "</li>" + items.map(([el, label]) => '<li><a href="#' + el.id + '">' + esc(label) + "</a></li>").join("");
+  markToc();
+}
+function markToc() {
+  const links = [...document.querySelectorAll("#rsToc a")];
+  const off = ($("fcHeader").offsetHeight || 0) + $("rsToc").offsetHeight + 24;
+  let cur = null;
+  links.forEach(a => { const el = document.getElementById(a.hash.slice(1)); if (el && el.getBoundingClientRect().top <= off) cur = a; });
+  const prev = document.querySelector("#rsToc a[aria-current]");
+  links.forEach(a => { if (a === cur) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+  if (cur !== prev) { const ul = $("rsToc").querySelector("ul"); ul.scrollLeft = cur ? Math.max(0, cur.parentElement.offsetLeft - ul.offsetLeft - 120) : 0; }
+}
+document.documentElement.style.setProperty("--toc-top", ($("fcHeader").offsetHeight || 64) + "px");
+window.addEventListener("scroll", () => { if (!$("rsToc").hidden) markToc(); }, { passive: true });
+window.addEventListener("resize", () => document.documentElement.style.setProperty("--toc-top", ($("fcHeader").offsetHeight || 64) + "px"));
+// the explorer re-renders its panels when a movement is selected: rebuild the links after any change
+new MutationObserver(() => { clearTimeout(tocTimer); tocTimer = setTimeout(buildToc, 60); }).observe($("rsBody"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
 FC.onChange(() => { renderPicker(); renderDefaults(); if (current) { renderExports(sessions.find(r => r.id === current.id)); renderSession(); } });
 boot();
 </script>

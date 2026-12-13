@@ -1,0 +1,8 @@
+Push-up (1.4), generated sets: same scenarios as tools/benchmark.py (3 % dropout, one partial movement before rep 4)
+exercise scenario         sets  count ok  partial rejected  false change   decided    onset offset
+pushup   no change          30    30/30             30/30           0/30    30/30                -   warm-up 0
+pushup   change from rep 6   30    30/30             30/30              -    30/30      1-2 (30/30)   warm-up 0
+pushup   change from rep 8   30    30/30             30/30              -    30/30      1-2 (30/30)   warm-up 0
+pushup   no change          30    30/30             30/30           0/30    30/30                -   warm-up 1
+pushup   change from rep 6   30    30/30             30/30              -    30/30      1-2 (30/30)   warm-up 1
+pushup   change from rep 8   30    30/30             30/30              -    30/30      1-2 (30/30)   warm-up 1
