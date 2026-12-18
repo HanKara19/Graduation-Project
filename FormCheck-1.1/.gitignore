@@ -1,6 +1,0 @@
-__pycache__/
-*.pyc
-.venv/
-results/
-models/
-.pytest_cache/
